@@ -1,4 +1,5 @@
 import * as PIXI from 'pixi.js';
+import 'pixi.js/unsafe-eval';
 import type { MetricsSnapshot } from './types';
 
 interface SlotRect {
