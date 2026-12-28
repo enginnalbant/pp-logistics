@@ -36,10 +36,10 @@ export class SimUI {
     return this.showDims;
   }
 
-  public setGpuBadge(threeBackend: string, pixiBackend: string): void {
+  public setGpuBadge(runtimeMode: string, threeBackend: string, pixiBackend: string): void {
     const el = document.getElementById('gpuBackendBadge');
     if (el) {
-      el.textContent = `WASM • 3D:${threeBackend} • 2D:${pixiBackend}`;
+      el.textContent = `${runtimeMode} • 3D:${threeBackend} • 2D:${pixiBackend}`;
     }
   }
 

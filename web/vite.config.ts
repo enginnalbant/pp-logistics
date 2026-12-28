@@ -19,7 +19,7 @@ function inlineWasmPlugin(): Plugin {
       if (!isSingleFile) {
         return 'export const WASM_BASE64 = null;';
       }
-      const wasmPath = path.resolve(import.meta.dirname, 'src/wasm/sim_wasm_bg.wasm');
+      const wasmPath = path.resolve(import.meta.dirname, 'src/wasm/sim_wasm_mvp.wasm');
       const base64 = fs.readFileSync(wasmPath).toString('base64');
       return `export const WASM_BASE64 = ${JSON.stringify(base64)};`;
     },

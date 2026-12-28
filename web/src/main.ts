@@ -29,7 +29,7 @@ async function bootstrap(): Promise<void> {
   const audio = new AudioFX();
   const ui = new SimUI(engine, threeScene, pixiMap, audio);
   ui.bindEvents();
-  ui.setGpuBadge(threeScene.getBackend(), pixiMap.getBackend());
+  ui.setGpuBadge(engine.runtimeMode, threeScene.getBackend(), pixiMap.getBackend());
   ui.motion.animateInitialCards();
 
   // Initial container build & metrics sync
