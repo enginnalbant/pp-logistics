@@ -140,6 +140,8 @@ export class ThreeSceneManager {
 
   private raycaster = new THREE.Raycaster();
   private pointerNDC = new THREE.Vector2(-99, -99);
+  private pointerDirty = false;
+  private _projVec = new THREE.Vector3();
 
   private drag3D = {
     active: false,
@@ -241,10 +243,7 @@ export class ThreeSceneManager {
     this.groundMesh.visible = false;
 
     this.gridHelper = new THREE.GridHelper(70, 70, 0x1e3a5f, 0x142035);
-    this.gridHelper.position.y = -0.028;
-    (this.gridHelper.material as THREE.Material).transparent = true;
-    (this.gridHelper.material as THREE.Material).opacity = 0.25;
-    this.scene.add(this.gridHelper);
+    this.gridHelper.visible = false;
 
     this.scene.add(
       this.containerGroup,
@@ -783,7 +782,8 @@ export class ThreeSceneManager {
       }
     }
 
-    if (!this.drag3D.active && !this.camCtrl.isDragging && !this.camCtrl.isPanning) {
+    if (this.pointerDirty && !this.drag3D.active && !this.camCtrl.isDragging && !this.camCtrl.isPanning) {
+      this.pointerDirty = false;
       this.raycaster.setFromCamera(this.pointerNDC, this.camera);
       const allBoxes: THREE.Mesh[] = [];
       for (const r of this.liveMap.values()) allBoxes.push(...r.boxes);
@@ -818,13 +818,13 @@ export class ThreeSceneManager {
     const w = this.containerEl.clientWidth;
     const h = this.containerEl.clientHeight;
     for (const item of this.hudElements) {
-      const v = item.pos.clone().project(this.camera);
-      if (v.z > 1) {
+      this._projVec.copy(item.pos).project(this.camera);
+      if (this._projVec.z > 1) {
         item.el.style.opacity = '0';
       } else {
         item.el.style.opacity = '1';
-        item.el.style.left = `${(v.x * 0.5 + 0.5) * w}px`;
-        item.el.style.top = `${(-v.y * 0.5 + 0.5) * h}px`;
+        item.el.style.left = `${(this._projVec.x * 0.5 + 0.5) * w}px`;
+        item.el.style.top = `${(-this._projVec.y * 0.5 + 0.5) * h}px`;
       }
     }
   }
@@ -1243,6 +1243,7 @@ export class ThreeSceneManager {
       const rect = canvas.getBoundingClientRect();
       this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.pointerDirty = true;
 
       const hoverTip = document.getElementById('hoverTooltip');
       const dragTip = document.getElementById('dragTooltip');

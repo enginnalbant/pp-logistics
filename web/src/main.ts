@@ -47,12 +47,26 @@ async function bootstrap(): Promise<void> {
 
   let lastTime = performance.now();
   const startTime = lastTime;
+  let fpsFrames = 0;
+  let fpsLastCheck = lastTime;
+  const gpuBadgePrefix = `${engine.runtimeMode} • 3D:${threeScene.getBackend()} • 2D:${pixiMap.getBackend()}`;
+  const gpuBadgeEl = document.getElementById('gpuBackendBadge');
 
   const loop = (now: number) => {
     requestAnimationFrame(loop);
     const rawDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
     const elapsedSec = (now - startTime) / 1000;
+
+    fpsFrames++;
+    if (now - fpsLastCheck >= 500) {
+      const fps = Math.round((fpsFrames * 1000) / (now - fpsLastCheck));
+      if (gpuBadgeEl) {
+        gpuBadgeEl.textContent = `${gpuBadgePrefix} • ${fps} FPS`;
+      }
+      fpsFrames = 0;
+      fpsLastCheck = now;
+    }
 
     const update = engine.tick(rawDt, elapsedSec) as FrameUpdate;
 
