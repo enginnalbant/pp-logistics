@@ -67,6 +67,7 @@ pub enum PalletOrientation {
     /// 240 cm along vehicle length (X), 90 cm along vehicle width (Z)
     Lengthwise,
     /// 90 cm along vehicle length (X), 240 cm along vehicle width (Z) — requires width >= 240 cm
+    #[serde(rename = "crosswise_90")]
     Crosswise90,
 }
 
