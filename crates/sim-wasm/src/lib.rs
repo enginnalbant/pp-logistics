@@ -18,6 +18,7 @@ enum SimCommand {
     ExecuteManualSwap { from_idx: usize, to_idx: usize },
     SelectContainer { key: String },
     SetAccessMode { mode: String },
+    SetOrientation { orientation: String },
     Set200cmMode { enabled: bool },
     SetForkliftMode { enabled: bool },
     SetDoorsOpen { open: bool },
@@ -103,6 +104,12 @@ pub extern "C" fn sim_get_plan_text() -> u32 {
 }
 
 #[no_mangle]
+pub extern "C" fn sim_get_catalog() -> u32 {
+    let json = serde_json::to_string(&SimEngine::vehicle_catalog()).unwrap_or_else(|_| "[]".to_string());
+    store_out(json)
+}
+
+#[no_mangle]
 pub extern "C" fn sim_dispatch(len: u32) -> u32 {
     let input = IN_BUF.with(|buf| {
         let b = buf.borrow();
@@ -134,6 +141,10 @@ pub extern "C" fn sim_dispatch(len: u32) -> u32 {
         }
         SimCommand::SetAccessMode { mode } => {
             eng.set_access_mode(&mode);
+            "null".to_string()
+        }
+        SimCommand::SetOrientation { orientation } => {
+            eng.set_orientation(&orientation);
             "null".to_string()
         }
         SimCommand::Set200cmMode { enabled } => {

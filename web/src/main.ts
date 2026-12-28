@@ -37,6 +37,7 @@ async function bootstrap(): Promise<void> {
   threeScene.rebuildContainer(
     initialMetrics.container,
     initialMetrics.access_mode,
+    initialMetrics.orientation,
     ui.isXray(),
     initialMetrics.slots,
     initialMetrics.doors_open ? 1 : 0,
@@ -60,6 +61,7 @@ async function bootstrap(): Promise<void> {
       threeScene.rebuildContainer(
         m.container,
         m.access_mode,
+        m.orientation,
         ui.isXray(),
         m.slots,
         update.frame.door_open_frac,

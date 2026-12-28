@@ -27,6 +27,7 @@ export declare function sim_tick(rawDtSec: number, elapsedSec: number): number;
 export declare function sim_get_metrics(): number;
 export declare function sim_get_snapshot(): number;
 export declare function sim_get_plan_text(): number;
+export declare function sim_get_catalog(): number;
 export declare function sim_dispatch(len: number): number;
 \`);
 ")

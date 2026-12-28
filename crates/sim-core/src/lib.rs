@@ -4,6 +4,6 @@ pub mod engine;
 pub mod metrics;
 pub mod packing;
 
-pub use constants::{AccessMode, ContainerKey, ContainerSpec, Lane};
+pub use constants::{AccessMode, BodyStyle, ContainerKey, ContainerSpec, Lane, PalletOrientation, VehicleCategory};
 pub use engine::{FrameUpdate, SimEngine};
 pub use metrics::MetricsSnapshot;

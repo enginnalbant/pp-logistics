@@ -1,11 +1,39 @@
-export type ContainerKey = '20dc' | '20hc' | '40dc' | '40hc' | 'tenteli';
-export type AccessMode = 'closed' | 'tenteli';
-export type Lane = 'right' | 'left';
+export type VehicleCategory = 'container' | 'truck';
+export type BodyStyle =
+  | 'closed_container'
+  | 'open_top_container'
+  | 'closed_truck'
+  | 'tenteli_truck'
+  | 'open_flatbed';
+
+export type ContainerKey =
+  | '20dc'
+  | '20hc'
+  | '20ot'
+  | '40dc'
+  | '40hc'
+  | '40pw'
+  | '45hc'
+  | 'panelvan'
+  | 'kamyon_kapali'
+  | 'kamyon_acik'
+  | 'kirkayak_tenteli'
+  | 'tenteli'
+  | 'mega_tir'
+  | 'frigo_tir'
+  | 'lowbed_acik';
+
+export type AccessMode = 'closed' | 'tenteli' | 'open';
+export type PalletOrientation = 'lengthwise' | 'crosswise_90';
+export type Lane = 'right' | 'left' | 'center';
 
 export interface ContainerSpec {
   key: ContainerKey;
   name: string;
   short: string;
+  category: VehicleCategory;
+  body_style: BodyStyle;
+  default_access: AccessMode;
   length_cm: number;
   width_cm: number;
   height_cm: number;
@@ -13,8 +41,6 @@ export interface ContainerSpec {
   door_h_cm: number;
   vol_m3: number;
   max_kg: number;
-  nx: number;
-  max_pallets: number;
 }
 
 export interface SlotDef {
@@ -38,6 +64,9 @@ export interface OccupiedPallet {
   box_count: number;
   prod_h_cm: number;
   total_h_cm: number;
+  pallet_l_cm: number;
+  pallet_w_cm: number;
+  roof_clearance_cm: number;
   net_kg: number;
   gross_kg: number;
   prod_vol_m3: number;
@@ -52,6 +81,24 @@ export interface CogData {
   z_cm: number;
 }
 
+export interface ClearanceMetrics {
+  front_back_cm: number;
+  side_cm: number;
+  roof_cm: number;
+  can_double_stack: boolean;
+  double_stack_note: string;
+}
+
+export interface LoadingStepInstruction {
+  step_no: number;
+  slot_idx: number;
+  label: string;
+  box_count: number;
+  dims_text: string;
+  gross_kg: number;
+  instruction: string;
+}
+
 export interface AdvisoryItem {
   kind: 'overflow' | 'dunnage' | 'ok';
   message: string;
@@ -62,6 +109,13 @@ export interface AdvisoryItem {
 export interface MetricsSnapshot {
   container: ContainerSpec;
   access_mode: AccessMode;
+  orientation: PalletOrientation;
+  can_rotate_90: boolean;
+  nx: number;
+  ny: number;
+  max_pallets: number;
+  pallet_l_cm: number;
+  pallet_w_cm: number;
   slots: SlotDef[];
   slot_contents: number[];
   overflow_stacks: number[];
@@ -73,6 +127,8 @@ export interface MetricsSnapshot {
   total_gross_kg: number;
   total_prod_vol_m3: number;
   total_gross_vol_m3: number;
+  floor_used_m2: number;
+  floor_total_m2: number;
   max_h_cm: number;
   max_equip: number;
   rem_cap: number;
@@ -82,6 +138,8 @@ export interface MetricsSnapshot {
   grade: string;
   stability: string;
   cog: CogData;
+  clearance: ClearanceMetrics;
+  loading_steps: LoadingStepInstruction[];
   advisories: AdvisoryItem[];
   allow_200cm: boolean;
   forklift_enabled: boolean;
@@ -94,7 +152,7 @@ export interface MetricsSnapshot {
 }
 
 export interface PayloadVisual {
-  kind: 'pallet' | 'side_box';
+  kind: 'pallet' | 'delta_boxes' | 'side_box';
   slot_idx: number;
   box_count: number;
 }
@@ -162,6 +220,7 @@ export interface FrameSnapshot {
   is_busy: boolean;
   container_key: ContainerKey;
   access_mode: AccessMode;
+  orientation: PalletOrientation;
   selected_slot_idx: number;
 }
 

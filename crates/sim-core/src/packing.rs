@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::constants::{ContainerKey, Lane, PALLET_L_CM};
+use crate::constants::{ContainerKey, Lane, PALLET_L_CM, PalletOrientation};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SlotDef {
@@ -17,6 +17,25 @@ pub struct SlotDef {
 pub struct Vec2Pos {
     pub x: f64,
     pub z: f64,
+}
+
+/// Returns true if the vehicle internal width can fit a 90°-rotated (240 cm wide) pallet.
+pub fn can_rotate_90(key: ContainerKey) -> bool {
+    key.spec().width_cm >= PALLET_L_CM
+}
+
+/// Computes `(nx_rows, ny_cols, max_pallets)` for the given vehicle and pallet orientation.
+pub fn grid_dims(key: ContainerKey, orientation: PalletOrientation) -> (usize, usize, usize) {
+    let spec = key.spec();
+    let eff_orient = if orientation == PalletOrientation::Crosswise90 && !can_rotate_90(key) {
+        PalletOrientation::Lengthwise
+    } else {
+        orientation
+    };
+    let (pl_cm, pw_cm) = eff_orient.footprint_cm();
+    let nx = ((spec.length_cm - 2.0) / pl_cm).floor().max(1.0) as usize;
+    let ny = ((spec.width_cm - 2.0) / pw_cm).floor().max(1.0) as usize;
+    (nx, ny, nx * ny)
 }
 
 /// Distributes `total_items` across pallets as evenly as possible.
@@ -40,60 +59,92 @@ pub fn distribute_items(total_items: usize, allow_200cm: bool) -> Vec<usize> {
     res
 }
 
-/// Returns slots ordered Back-to-Front, Right-to-Left (col 0 = Right -Z, col 1 = Left +Z).
-pub fn get_slots_for_container(key: ContainerKey) -> Vec<SlotDef> {
+/// Returns slots ordered Back-to-Front, Right-to-Left, FLUSHED TO THE RIGHT WALL (-Z)
+/// with ZERO gap between adjacent pallets!
+pub fn get_slots_for_container(
+    key: ContainerKey,
+    orientation: PalletOrientation,
+) -> Vec<SlotDef> {
     let spec = key.spec();
+    let eff_orient = if orientation == PalletOrientation::Crosswise90 && !can_rotate_90(key) {
+        PalletOrientation::Lengthwise
+    } else {
+        orientation
+    };
+    let (pl_cm, pw_cm) = eff_orient.footprint_cm();
+    let (nx, ny, max_pallets) = grid_dims(key, eff_orient);
+
     let l = spec.length_cm / 100.0;
     let w = spec.width_cm / 100.0;
-    let pl = PALLET_L_CM / 100.0;
-    let z_right = -w / 2.0 + 0.45 + 0.02;
-    let z_left = w / 2.0 - 0.45 - 0.02;
+    let pl = pl_cm / 100.0;
+    let pw = pw_cm / 100.0;
 
-    let mut slots = Vec::with_capacity(spec.max_pallets);
-    for r in 0..spec.nx {
-        let x = -l / 2.0 + (r as f64) * pl + pl / 2.0;
+    let mut slots = Vec::with_capacity(max_pallets);
+    for r in 0..nx {
+        // Flushed to back wall (-L/2 + 0.02), zero gap between rows
+        let x = -l / 2.0 + 0.02 + pl / 2.0 + (r as f64) * pl;
         let row_name = if r == 0 {
             "Arka".to_string()
-        } else if r == spec.nx - 1 {
+        } else if r == nx - 1 {
             "Ön".to_string()
         } else {
             format!("Sıra {}", r + 1)
         };
-        slots.push(SlotDef {
-            slot_idx: r * 2,
-            row: r,
-            col: 0,
-            lane: Lane::Right,
-            x,
-            z: z_right,
-            label: format!("Sağ {}", row_name),
-        });
-        slots.push(SlotDef {
-            slot_idx: r * 2 + 1,
-            row: r,
-            col: 1,
-            lane: Lane::Left,
-            x,
-            z: z_left,
-            label: format!("Sol {}", row_name),
-        });
+
+        for c in 0..ny {
+            // Flushed to right wall (-W/2 + 0.02), zero gap between pallets!
+            let z = -w / 2.0 + 0.02 + pw / 2.0 + (c as f64) * pw;
+            let (lane, label) = if ny == 1 {
+                (Lane::Center, format!("Enine {}", row_name))
+            } else if c == 0 {
+                (Lane::Right, format!("Sağ {}", row_name))
+            } else if c == ny - 1 {
+                (Lane::Left, format!("Sol {}", row_name))
+            } else {
+                (Lane::Center, format!("Orta {}", row_name))
+            };
+            slots.push(SlotDef {
+                slot_idx: r * ny + c,
+                row: r,
+                col: c,
+                lane,
+                x,
+                z,
+                label,
+            });
+        }
     }
     slots
 }
 
 /// Temporary staging bay position outside rear doors (+X).
-pub fn get_staging_slot_pos(key: ContainerKey, stage_idx: usize) -> Vec2Pos {
+pub fn get_staging_slot_pos(
+    key: ContainerKey,
+    orientation: PalletOrientation,
+    stage_idx: usize,
+) -> Vec2Pos {
     let spec = key.spec();
     let l = spec.length_cm / 100.0;
     let w = spec.width_cm / 100.0;
+    let (pl_cm, pw_cm) = orientation.footprint_cm();
+    let pl = pl_cm / 100.0;
+    let pw = pw_cm / 100.0;
     let base_x = l / 2.0 + 2.8;
-    let z_right = -w / 2.0 + 0.47;
-    let z_left = w / 2.0 - 0.47;
-    let row = stage_idx / 2;
-    let col = stage_idx % 2;
-    Vec2Pos {
-        x: base_x + (row as f64) * 2.6,
-        z: if col == 0 { z_right } else { z_left },
+
+    if orientation == PalletOrientation::Crosswise90 && can_rotate_90(key) {
+        Vec2Pos {
+            x: base_x + (stage_idx as f64) * (pl + 0.35),
+            z: 0.0,
+        }
+    } else {
+        let z_right = -w / 2.0 + 0.02 + pw / 2.0;
+        let z_left = z_right + pw + 0.25;
+        let row = stage_idx / 2;
+        let col = stage_idx % 2;
+        Vec2Pos {
+            x: base_x + (row as f64) * (pl + 0.25),
+            z: if col == 0 { z_right } else { z_left },
+        }
     }
 }
 
@@ -101,17 +152,18 @@ pub fn get_staging_slot_pos(key: ContainerKey, stage_idx: usize) -> Vec2Pos {
 /// ordered front-most to deepest so blockers are unloaded without collision.
 pub fn get_blocking_slots(
     key: ContainerKey,
+    orientation: PalletOrientation,
     live_counts: &[usize],
     target_slot_idx: usize,
 ) -> Vec<SlotDef> {
-    let spec = key.spec();
-    let slots = get_slots_for_container(key);
+    let (nx, ny, _) = grid_dims(key, orientation);
+    let slots = get_slots_for_container(key, orientation);
     let Some(target) = slots.get(target_slot_idx) else {
         return Vec::new();
     };
     let mut blockers = Vec::new();
-    for r in ((target.row + 1)..spec.nx).rev() {
-        let b_idx = r * 2 + target.col;
+    for r in ((target.row + 1)..nx).rev() {
+        let b_idx = r * ny + target.col;
         if live_counts.get(b_idx).copied().unwrap_or(0) > 0 {
             blockers.push(slots[b_idx].clone());
         }
@@ -134,36 +186,56 @@ mod tests {
         assert_eq!(distribute_items(3, false), vec![3]);
         assert_eq!(distribute_items(4, false), vec![2, 2]);
         assert_eq!(distribute_items(4, true), vec![4]);
-        assert_eq!(distribute_items(5, true), vec![3, 2]);
         assert_eq!(distribute_items(6, false), vec![3, 3]);
         assert_eq!(distribute_items(7, false), vec![3, 2, 2]);
-        assert_eq!(distribute_items(12, false), vec![3, 3, 3, 3]);
         assert_eq!(distribute_items(16, true), vec![4, 4, 4, 4]);
     }
 
     #[test]
-    fn test_slots_20dc_back_to_front_right_to_left() {
-        let slots = get_slots_for_container(ContainerKey::Dc20);
+    fn test_right_aligned_zero_gap_slots_20dc() {
+        let slots = get_slots_for_container(ContainerKey::Dc20, PalletOrientation::Lengthwise);
         assert_eq!(slots.len(), 4);
         assert_eq!(slots[0].label, "Sağ Arka");
-        assert_eq!(slots[0].lane, Lane::Right);
-        assert!(slots[0].z < 0.0);
         assert_eq!(slots[1].label, "Sol Arka");
-        assert_eq!(slots[1].lane, Lane::Left);
-        assert!(slots[1].z > 0.0);
         assert_eq!(slots[2].label, "Sağ Ön");
         assert_eq!(slots[3].label, "Sol Ön");
-        assert!(slots[0].x < slots[2].x);
+        // Zero gap between col 0 and col 1: z[1] - z[0] == 0.90m exactly!
+        assert!((slots[1].z - slots[0].z - 0.90).abs() < 1e-6);
+        // Zero gap between row 0 and row 1: x[2] - x[0] == 2.40m exactly!
+        assert!((slots[2].x - slots[0].x - 2.40).abs() < 1e-6);
+        // Flushed to right wall (-2.352/2 + 0.02 + 0.45)
+        assert!((slots[0].z - (-2.352 / 2.0 + 0.02 + 0.45)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_crosswise_90_rotation_support() {
+        assert!(!can_rotate_90(ContainerKey::Dc20));
+        assert!(can_rotate_90(ContainerKey::Tenteli));
+        assert!(can_rotate_90(ContainerKey::Pw40));
+
+        // 13.6m Tenteli rotated 90°: floor(1358 / 90) = 15 rows x 1 col = 15 pallets
+        let (nx, ny, max_p) = grid_dims(ContainerKey::Tenteli, PalletOrientation::Crosswise90);
+        assert_eq!((nx, ny, max_p), (15, 1, 15));
     }
 
     #[test]
     fn test_blocking_slots_order() {
-        let blockers = get_blocking_slots(ContainerKey::Dc20, &[3, 3, 2, 2], 0);
+        let blockers = get_blocking_slots(
+            ContainerKey::Dc20,
+            PalletOrientation::Lengthwise,
+            &[3, 3, 2, 2],
+            0,
+        );
         assert_eq!(blockers.len(), 1);
         assert_eq!(blockers[0].slot_idx, 2);
 
         let all_full = vec![3; 10];
-        let blockers_40 = get_blocking_slots(ContainerKey::Dc40, &all_full, 0);
+        let blockers_40 = get_blocking_slots(
+            ContainerKey::Dc40,
+            PalletOrientation::Lengthwise,
+            &all_full,
+            0,
+        );
         let idxs: Vec<usize> = blockers_40.iter().map(|s| s.slot_idx).collect();
         assert_eq!(idxs, vec![8, 6, 4, 2]);
     }

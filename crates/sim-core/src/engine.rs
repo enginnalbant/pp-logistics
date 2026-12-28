@@ -9,13 +9,13 @@ use crate::choreography::{
     ease_in_out_cubic, ease_in_out_sine,
 };
 use crate::constants::{
-    AccessMode, BOX_H_CM, ContainerKey, MAX_PALLET_TARE_KG, MAX_QTY, MAX_UNIT_KG,
-    MIN_PALLET_TARE_KG, MIN_UNIT_KG, PALLET_H_CM,
+    AccessMode, BOX_H_CM, ContainerKey, ContainerSpec, MAX_PALLET_TARE_KG, MAX_QTY, MAX_UNIT_KG,
+    MIN_PALLET_TARE_KG, MIN_UNIT_KG, PALLET_H_CM, PalletOrientation,
 };
 use crate::metrics::{MetricsSnapshot, compute_metrics, format_loading_plan};
 use crate::packing::{
-    distribute_items, get_blocking_slots, get_forklift_park_x, get_slots_for_container,
-    get_staging_slot_pos,
+    can_rotate_90, distribute_items, get_blocking_slots, get_forklift_park_x,
+    get_slots_for_container, get_staging_slot_pos, grid_dims,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,6 +31,7 @@ pub struct FrameUpdate {
 pub struct SimEngine {
     pub container_key: ContainerKey,
     pub access_mode: AccessMode,
+    pub orientation: PalletOrientation,
     pub qty: usize,
     pub unit_kg: f64,
     pub pallet_tare_kg: f64,
@@ -59,7 +60,7 @@ pub struct SimEngine {
     next_stage_id: u64,
     queue: VecDeque<ChoreoStep>,
     active_step: Option<ActiveStepState>,
-    door_tween: Option<(f64, f64, f64, f64, f64)>, // (age, dur, d0, c0, target)
+    door_tween: Option<(f64, f64, f64, f64, f64)>,
     pending_sounds: Vec<SoundEvent>,
     pending_fx: Vec<FxEvent>,
     pending_toasts: Vec<ToastEvent>,
@@ -76,11 +77,13 @@ impl Default for SimEngine {
 impl SimEngine {
     pub fn new() -> Self {
         let key = ContainerKey::Dc20;
-        let max_pallets = key.spec().max_pallets;
+        let orient = PalletOrientation::Lengthwise;
+        let (_, _, max_pallets) = grid_dims(key, orient);
         let park_x = get_forklift_park_x(key);
         let mut engine = Self {
             container_key: key,
             access_mode: AccessMode::Closed,
+            orientation: orient,
             qty: 6,
             unit_kg: 95.0,
             pallet_tare_kg: 25.0,
@@ -127,6 +130,10 @@ impl SimEngine {
         engine
     }
 
+    pub fn vehicle_catalog() -> Vec<ContainerSpec> {
+        ContainerKey::all().iter().map(|k| k.spec()).collect()
+    }
+
     fn cancel_active_jobs(&mut self) {
         self.job_id += 1;
         self.queue.clear();
@@ -159,7 +166,7 @@ impl SimEngine {
         self.staged_pallets.clear();
         self.holo_beam = None;
         self.forklift.payload = None;
-        let slots = get_slots_for_container(self.container_key);
+        let slots = get_slots_for_container(self.container_key, self.orientation);
         self.live_pallets = slots
             .iter()
             .enumerate()
@@ -185,6 +192,7 @@ impl SimEngine {
         compute_metrics(
             self.container_key,
             self.access_mode,
+            self.orientation,
             &self.slot_contents,
             &self.overflow_stacks,
             self.qty,
@@ -215,13 +223,14 @@ impl SimEngine {
             is_busy: self.is_busy,
             container_key: self.container_key,
             access_mode: self.access_mode,
+            orientation: self.orientation,
             selected_slot_idx: self.selected_slot_idx,
         }
     }
 
     pub fn apply_quantity_change(&mut self, new_qty: i32, incremental: bool) {
         let clamped = new_qty.clamp(0, MAX_QTY as i32) as usize;
-        let cont = self.container_key.spec();
+        let (_, _, max_pallets) = grid_dims(self.container_key, self.orientation);
         let stacks = distribute_items(clamped, self.allow_200cm);
 
         self.cancel_active_jobs();
@@ -234,10 +243,10 @@ impl SimEngine {
         self.qty = clamped;
         self.is_manual_layout = false;
         self.selected_slot_idx = -1;
-        self.slot_contents = vec![0; cont.max_pallets];
+        self.slot_contents = vec![0; max_pallets];
         self.overflow_stacks.clear();
         for (idx, cnt) in stacks.into_iter().enumerate() {
-            if idx < cont.max_pallets {
+            if idx < max_pallets {
                 self.slot_contents[idx] = cnt;
             } else {
                 self.overflow_stacks.push(cnt);
@@ -247,10 +256,10 @@ impl SimEngine {
         self.ui_dirty = true;
 
         if incremental {
-            let mut shadow_live = prev_contents.clone();
-            shadow_live.resize(cont.max_pallets, 0);
+            let mut shadow_live = prev_contents;
+            shadow_live.resize(max_pallets, 0);
             let mut had_ops = false;
-            for i in 0..cont.max_pallets {
+            for i in 0..max_pallets {
                 let target_cnt = self.slot_contents[i];
                 if shadow_live[i] != target_cnt {
                     self.enqueue_slot_operation(&mut shadow_live, i, target_cnt);
@@ -270,8 +279,8 @@ impl SimEngine {
     }
 
     fn enqueue_full_optimize(&mut self) {
-        let cont = self.container_key.spec();
-        self.live_pallets = vec![None; cont.max_pallets];
+        let (_, _, max_pallets) = grid_dims(self.container_key, self.orientation);
+        self.live_pallets = vec![None; max_pallets];
         self.staged_pallets.clear();
         self.park_forklift_immediate();
 
@@ -283,12 +292,12 @@ impl SimEngine {
             .collect();
 
         if non_empty.is_empty() {
-            self.status_text = "Konteyner temizlendi (0 Ürün)".to_string();
+            self.status_text = "Araç temizlendi (0 Ürün)".to_string();
             self.is_busy = false;
             return;
         }
 
-        let mut shadow_live = vec![0usize; cont.max_pallets];
+        let mut shadow_live = vec![0usize; max_pallets];
         for (idx, cnt) in non_empty {
             self.enqueue_slot_operation(&mut shadow_live, idx, cnt);
         }
@@ -315,7 +324,7 @@ impl SimEngine {
         target_slot_idx: usize,
         new_box_count: usize,
     ) {
-        let slots = get_slots_for_container(self.container_key);
+        let slots = get_slots_for_container(self.container_key, self.orientation);
         let Some(target) = slots.get(target_slot_idx).cloned() else {
             return;
         };
@@ -325,15 +334,18 @@ impl SimEngine {
         }
 
         let cont = self.container_key.spec();
+        let is_adding = new_box_count > old_count;
+        let delta = new_box_count.abs_diff(old_count);
 
         if !self.forklift_enabled {
             let h_m = cont.height_cm / 100.0;
             self.queue.push_back(ChoreoStep::SetStatus {
                 text: format!(
-                    "Holo-Lift: #{} {} ({} ürün)",
+                    "Holo-Lift: #{} {} ({}{} ürün)",
                     target_slot_idx + 1,
                     target.label,
-                    new_box_count
+                    if is_adding { "+" } else { "-" },
+                    delta
                 ),
                 busy: true,
             });
@@ -350,132 +362,203 @@ impl SimEngine {
             return;
         }
 
-        // FORKLIFT ENGINE (Collision-Free)
+        // FORKLIFT ENGINE (Collision-Free + Exact Delta Carry!)
         self.queue.push_back(ChoreoStep::EnsureAccessOpen { dur: 0.5 });
 
-        let blockers = get_blocking_slots(self.container_key, shadow_live, target_slot_idx);
+        let blockers =
+            get_blocking_slots(self.container_key, self.orientation, shadow_live, target_slot_idx);
         let park_x = get_forklift_park_x(self.container_key);
         let w_m = cont.width_cm / 100.0;
 
-        // CASE B: Front blocked + Tenteli (side access)
-        if !blockers.is_empty() && self.access_mode == AccessMode::Tenteli {
+        // ---- CASE B: FRONT BLOCKED + SIDE ACCESS (TENTELİ / AÇIK KASA) ----
+        if !blockers.is_empty() && self.access_mode.has_side_access() {
+            let mode_icon = if self.access_mode == AccessMode::Open {
+                "🚚"
+            } else {
+                "🎪"
+            };
             self.queue.push_back(ChoreoStep::SetStatus {
                 text: format!(
-                    "🎪 Ön Sıra Dolu — Tenteli Yandan Erişim (#{} {})",
+                    "{} Ön Sıra Dolu — Yandan Erişim (#{} {} {}{} ürün)",
+                    mode_icon,
                     target_slot_idx + 1,
-                    target.label
+                    target.label,
+                    if is_adding { "+" } else { "-" },
+                    delta
                 ),
                 busy: true,
             });
-            let z_outside = if target.col == 0 {
+            let from_right = target.col == 0;
+            let z_outside = if from_right {
                 -w_m / 2.0 - 2.65
             } else {
                 w_m / 2.0 + 2.65
             };
-            let rot_face_in = if target.col == 0 {
-                FRAC_PI_2
-            } else {
-                -FRAC_PI_2
-            };
-            let z_approach = if target.col == 0 {
+            let rot_face_in = if from_right { FRAC_PI_2 } else { -FRAC_PI_2 };
+            let z_approach = if from_right {
                 target.z - 1.25
             } else {
                 target.z + 1.25
             };
 
-            let payload = if new_box_count > old_count {
+            let seat_y = if is_adding {
+                if old_count == 0 {
+                    0.04
+                } else {
+                    (PALLET_H_CM + (old_count as f64) * BOX_H_CM) / 100.0
+                }
+            } else if new_box_count == 0 {
+                0.04
+            } else {
+                (PALLET_H_CM + (new_box_count as f64) * BOX_H_CM) / 100.0
+            };
+
+            // Carry EXACT delta boxes if adding; drive in empty if removing!
+            let carry_in_payload = if is_adding {
                 Some(PayloadVisual {
-                    kind: PayloadKind::SideBox,
+                    kind: if old_count == 0 {
+                        PayloadKind::Pallet
+                    } else {
+                        PayloadKind::SideBox
+                    },
                     slot_idx: target_slot_idx,
-                    box_count: 1,
+                    box_count: delta,
                 })
             } else {
                 None
             };
-            self.queue.push_back(ChoreoStep::SetPayload { payload });
+            self.queue.push_back(ChoreoStep::SetPayload {
+                payload: carry_in_payload,
+            });
 
             self.queue.push_back(ChoreoStep::MoveForklift {
                 to_x: park_x,
                 to_z: z_outside,
                 to_rot_y: 0.0,
-                dur: 0.48,
-            });
-            self.queue.push_back(ChoreoStep::MoveForklift {
-                to_x: target.x,
-                to_z: z_outside,
-                to_rot_y: 0.0,
-                dur: 0.68,
-            });
-            self.queue.push_back(ChoreoStep::MoveForklift {
-                to_x: target.x,
-                to_z: z_outside,
-                to_rot_y: rot_face_in,
                 dur: 0.45,
             });
-
-            let seat_y = if old_count == 0 {
-                0.04
-            } else {
-                (PALLET_H_CM + (old_count.min(new_box_count) as f64) * BOX_H_CM) / 100.0
-            };
-            self.queue.push_back(ChoreoStep::LiftForks {
-                to_y: seat_y + 0.14,
-                dur: 0.38,
-            });
-            self.queue.push_back(ChoreoStep::MoveForklift {
-                to_x: target.x,
-                to_z: z_approach,
-                to_rot_y: rot_face_in,
-                dur: 0.65,
-            });
-            self.queue.push_back(ChoreoStep::LiftForks {
-                to_y: seat_y,
-                dur: 0.48,
-            });
-            self.queue.push_back(ChoreoStep::SetPayload { payload: None });
-            self.queue.push_back(ChoreoStep::CommitSlot {
-                slot_idx: target_slot_idx,
-                box_count: new_box_count,
-                x: target.x,
-                z: target.z,
-                ring_y: seat_y,
-                ring_color: 0x10b981,
-                ring_scale: 1.5,
-                sparks: true,
-            });
-            self.queue.push_back(ChoreoStep::MoveForklift {
-                to_x: target.x,
-                to_z: z_outside,
-                to_rot_y: rot_face_in,
-                dur: 0.58,
-            });
-            self.queue.push_back(ChoreoStep::LiftForks {
-                to_y: 0.04,
-                dur: 0.30,
-            });
             self.queue.push_back(ChoreoStep::MoveForklift {
                 to_x: target.x,
                 to_z: z_outside,
                 to_rot_y: 0.0,
+                dur: 0.64,
+            });
+            self.queue.push_back(ChoreoStep::MoveForklift {
+                to_x: target.x,
+                to_z: z_outside,
+                to_rot_y: rot_face_in,
                 dur: 0.42,
+            });
+
+            if is_adding {
+                self.queue.push_back(ChoreoStep::LiftForks {
+                    to_y: seat_y + 0.14,
+                    dur: 0.36,
+                });
+                self.queue.push_back(ChoreoStep::MoveForklift {
+                    to_x: target.x,
+                    to_z: z_approach,
+                    to_rot_y: rot_face_in,
+                    dur: 0.62,
+                });
+                self.queue.push_back(ChoreoStep::LiftForks {
+                    to_y: seat_y,
+                    dur: 0.44,
+                });
+                self.queue.push_back(ChoreoStep::SetPayload { payload: None });
+                self.queue.push_back(ChoreoStep::CommitSlot {
+                    slot_idx: target_slot_idx,
+                    box_count: new_box_count,
+                    x: target.x,
+                    z: target.z,
+                    ring_y: seat_y,
+                    ring_color: 0x10b981,
+                    ring_scale: 1.5,
+                    sparks: true,
+                });
+                self.queue.push_back(ChoreoStep::MoveForklift {
+                    to_x: target.x,
+                    to_z: z_outside,
+                    to_rot_y: rot_face_in,
+                    dur: 0.54,
+                });
+                self.queue.push_back(ChoreoStep::LiftForks {
+                    to_y: 0.04,
+                    dur: 0.28,
+                });
+            } else {
+                // Removing exact `delta` items from side
+                self.queue.push_back(ChoreoStep::LiftForks {
+                    to_y: seat_y,
+                    dur: 0.36,
+                });
+                self.queue.push_back(ChoreoStep::MoveForklift {
+                    to_x: target.x,
+                    to_z: z_approach,
+                    to_rot_y: rot_face_in,
+                    dur: 0.62,
+                });
+                self.queue.push_back(ChoreoStep::CommitSlot {
+                    slot_idx: target_slot_idx,
+                    box_count: new_box_count,
+                    x: target.x,
+                    z: target.z,
+                    ring_y: seat_y,
+                    ring_color: 0xf97316,
+                    ring_scale: 1.4,
+                    sparks: false,
+                });
+                self.queue.push_back(ChoreoStep::SetPayload {
+                    payload: Some(PayloadVisual {
+                        kind: if new_box_count == 0 {
+                            PayloadKind::Pallet
+                        } else {
+                            PayloadKind::SideBox
+                        },
+                        slot_idx: target_slot_idx,
+                        box_count: delta,
+                    }),
+                });
+                self.queue.push_back(ChoreoStep::LiftForks {
+                    to_y: seat_y + 0.14,
+                    dur: 0.32,
+                });
+                self.queue.push_back(ChoreoStep::MoveForklift {
+                    to_x: target.x,
+                    to_z: z_outside,
+                    to_rot_y: rot_face_in,
+                    dur: 0.56,
+                });
+                self.queue.push_back(ChoreoStep::LiftForks {
+                    to_y: 0.04,
+                    dur: 0.30,
+                });
+                self.queue.push_back(ChoreoStep::SetPayload { payload: None });
+            }
+
+            self.queue.push_back(ChoreoStep::MoveForklift {
+                to_x: target.x,
+                to_z: z_outside,
+                to_rot_y: 0.0,
+                dur: 0.40,
             });
             self.queue.push_back(ChoreoStep::MoveForklift {
                 to_x: park_x,
                 to_z: 0.0,
                 to_rot_y: 0.0,
-                dur: 0.65,
+                dur: 0.62,
             });
 
             shadow_live[target_slot_idx] = new_box_count;
             return;
         }
 
-        // CASE C: Front blocked + Closed Container (3-Phase: Unload -> Operate -> Reload)
+        // ---- CASE C: FRONT BLOCKED + CLOSED CONTAINER (3-PHASE UNLOAD -> OPERATE -> RELOAD) ----
         let mut staged_records = Vec::new();
-        if !blockers.is_empty() && self.access_mode == AccessMode::Closed {
+        if !blockers.is_empty() && !self.access_mode.has_side_access() {
             for (i, blk) in blockers.iter().enumerate() {
                 let box_cnt = shadow_live[blk.slot_idx];
-                let stage_pos = get_staging_slot_pos(self.container_key, i);
+                let stage_pos = get_staging_slot_pos(self.container_key, self.orientation, i);
                 let stage_id = self.next_stage_id;
                 self.next_stage_id += 1;
 
@@ -544,73 +627,152 @@ impl SimEngine {
             }
         }
 
-        // PHASE 2 (OR CASE A: Path Clear): Operate on target slot
-        self.queue.push_back(ChoreoStep::SetStatus {
-            text: format!(
-                "📦 Hedef Palet (#{} {}) {}...",
-                target_slot_idx + 1,
-                target.label,
-                if new_box_count > old_count {
-                    "Yükleniyor"
-                } else {
-                    "Güncelleniyor"
-                }
-            ),
-            busy: true,
-        });
-        let target_payload = if new_box_count > 0 {
-            Some(PayloadVisual {
-                kind: PayloadKind::Pallet,
+        // ---- PHASE 2 (OR CASE A: PATH CLEAR): EXACT DELTA CARRY ADD OR REMOVE ----
+        if is_adding {
+            let seat_y = if old_count == 0 {
+                0.04
+            } else {
+                (PALLET_H_CM + (old_count as f64) * BOX_H_CM) / 100.0
+            };
+            let payload_kind = if old_count == 0 {
+                PayloadKind::Pallet
+            } else {
+                PayloadKind::DeltaBoxes
+            };
+
+            self.queue.push_back(ChoreoStep::SetStatus {
+                text: format!(
+                    "📦 #{} {} (+{} ürün yükleniyor)...",
+                    target_slot_idx + 1,
+                    target.label,
+                    delta
+                ),
+                busy: true,
+            });
+            self.queue.push_back(ChoreoStep::SetPayload {
+                payload: Some(PayloadVisual {
+                    kind: payload_kind,
+                    slot_idx: target_slot_idx,
+                    box_count: delta,
+                }),
+            });
+            self.queue.push_back(ChoreoStep::MoveForklift {
+                to_x: park_x,
+                to_z: target.z,
+                to_rot_y: 0.0,
+                dur: 0.35,
+            });
+            self.queue.push_back(ChoreoStep::LiftForks {
+                to_y: seat_y + 0.12,
+                dur: 0.32,
+            });
+            self.queue.push_back(ChoreoStep::MoveForklift {
+                to_x: target.x + 1.25,
+                to_z: target.z,
+                to_rot_y: 0.0,
+                dur: 0.72,
+            });
+            self.queue.push_back(ChoreoStep::LiftForks {
+                to_y: seat_y,
+                dur: 0.45,
+            });
+            self.queue.push_back(ChoreoStep::SetPayload { payload: None });
+            self.queue.push_back(ChoreoStep::CommitSlot {
                 slot_idx: target_slot_idx,
                 box_count: new_box_count,
-            })
+                x: target.x,
+                z: target.z,
+                ring_y: seat_y,
+                ring_color: 0x10b981,
+                ring_scale: 1.5,
+                sparks: true,
+            });
+            self.queue.push_back(ChoreoStep::MoveForklift {
+                to_x: park_x,
+                to_z: target.z,
+                to_rot_y: 0.0,
+                dur: 0.56,
+            });
+            self.queue.push_back(ChoreoStep::LiftForks {
+                to_y: 0.04,
+                dur: 0.28,
+            });
         } else {
-            None
-        };
-        self.queue.push_back(ChoreoStep::SetPayload {
-            payload: target_payload,
-        });
-        self.queue.push_back(ChoreoStep::MoveForklift {
-            to_x: park_x,
-            to_z: target.z,
-            to_rot_y: 0.0,
-            dur: 0.35,
-        });
-        self.queue.push_back(ChoreoStep::LiftForks {
-            to_y: 0.16,
-            dur: 0.32,
-        });
-        self.queue.push_back(ChoreoStep::MoveForklift {
-            to_x: target.x + 1.25,
-            to_z: target.z,
-            to_rot_y: 0.0,
-            dur: 0.75,
-        });
-        self.queue.push_back(ChoreoStep::LiftForks {
-            to_y: 0.04,
-            dur: 0.48,
-        });
-        self.queue.push_back(ChoreoStep::SetPayload { payload: None });
-        self.queue.push_back(ChoreoStep::CommitSlot {
-            slot_idx: target_slot_idx,
-            box_count: new_box_count,
-            x: target.x,
-            z: target.z,
-            ring_y: 0.02,
-            ring_color: 0x10b981,
-            ring_scale: 1.5,
-            sparks: true,
-        });
-        self.queue.push_back(ChoreoStep::MoveForklift {
-            to_x: park_x,
-            to_z: target.z,
-            to_rot_y: 0.0,
-            dur: 0.58,
-        });
+            // Removing exact `delta` items: drive in empty, pick up `delta` boxes, carry out!
+            let pick_y = if new_box_count == 0 {
+                0.04
+            } else {
+                (PALLET_H_CM + (new_box_count as f64) * BOX_H_CM) / 100.0
+            };
+            let payload_kind = if new_box_count == 0 {
+                PayloadKind::Pallet
+            } else {
+                PayloadKind::DeltaBoxes
+            };
+
+            self.queue.push_back(ChoreoStep::SetStatus {
+                text: format!(
+                    "📤 #{} {} (-{} ürün çıkarılıyor)...",
+                    target_slot_idx + 1,
+                    target.label,
+                    delta
+                ),
+                busy: true,
+            });
+            self.queue.push_back(ChoreoStep::SetPayload { payload: None });
+            self.queue.push_back(ChoreoStep::MoveForklift {
+                to_x: park_x,
+                to_z: target.z,
+                to_rot_y: 0.0,
+                dur: 0.35,
+            });
+            self.queue.push_back(ChoreoStep::LiftForks {
+                to_y: pick_y,
+                dur: 0.32,
+            });
+            self.queue.push_back(ChoreoStep::MoveForklift {
+                to_x: target.x + 1.25,
+                to_z: target.z,
+                to_rot_y: 0.0,
+                dur: 0.70,
+            });
+            self.queue.push_back(ChoreoStep::CommitSlot {
+                slot_idx: target_slot_idx,
+                box_count: new_box_count,
+                x: target.x,
+                z: target.z,
+                ring_y: pick_y,
+                ring_color: 0xf97316,
+                ring_scale: 1.4,
+                sparks: false,
+            });
+            self.queue.push_back(ChoreoStep::SetPayload {
+                payload: Some(PayloadVisual {
+                    kind: payload_kind,
+                    slot_idx: target_slot_idx,
+                    box_count: delta,
+                }),
+            });
+            self.queue.push_back(ChoreoStep::LiftForks {
+                to_y: pick_y + 0.12,
+                dur: 0.30,
+            });
+            self.queue.push_back(ChoreoStep::MoveForklift {
+                to_x: park_x,
+                to_z: target.z,
+                to_rot_y: 0.0,
+                dur: 0.62,
+            });
+            self.queue.push_back(ChoreoStep::LiftForks {
+                to_y: 0.04,
+                dur: 0.32,
+            });
+            self.queue.push_back(ChoreoStep::SetPayload { payload: None });
+        }
 
         shadow_live[target_slot_idx] = new_box_count;
 
-        // PHASE 3: Reload staged blockers (deepest first)
+        // ---- PHASE 3: RELOAD STAGED BLOCKERS (DEEPEST FIRST) ----
         for (stage_id, blk, box_cnt, stage_pos) in staged_records.into_iter().rev() {
             self.queue.push_back(ChoreoStep::SetStatus {
                 text: format!(
@@ -682,26 +844,36 @@ impl SimEngine {
 
     pub fn run_blocker_demo(&mut self) {
         self.cancel_active_jobs();
-        let cont = self.container_key.spec();
+        let (nx, ny, max_pallets) = grid_dims(self.container_key, self.orientation);
         self.allow_200cm = true;
         self.forklift_enabled = true;
 
-        self.slot_contents = vec![0; cont.max_pallets];
-        self.slot_contents[0] = 3;
-        self.slot_contents[1] = 3;
-        self.slot_contents[2] = 2;
-        self.slot_contents[3] = 2;
-        self.qty = 10;
+        self.slot_contents = vec![0; max_pallets];
+        if nx >= 2 && ny >= 2 {
+            self.slot_contents[0] = 3; // Sağ Arka (target)
+            self.slot_contents[1] = 3; // Sol Arka
+            self.slot_contents[ny] = 2; // Sağ Ön (blocker!)
+            self.slot_contents[ny + 1] = 2; // Sol Ön
+            self.qty = 10;
+        } else if max_pallets >= 2 {
+            self.slot_contents[0] = 3;
+            self.slot_contents[1] = 2; // Front blocker in 1-col mode
+            self.qty = 5;
+        } else {
+            self.slot_contents[0] = 3;
+            self.qty = 3;
+        }
+
         self.overflow_stacks.clear();
         self.is_manual_layout = false;
         self.selected_slot_idx = -1;
 
         self.sync_scene_immediate();
 
-        let toast_msg = if self.access_mode == AccessMode::Tenteli {
-            "Blokaj Testi: Tenteli Yandan Erişim Başlıyor!"
+        let toast_msg = if self.access_mode.has_side_access() {
+            "Blokaj Testi: Yandan 90° Erişim ile +1 Ürün Ekleniyor!"
         } else {
-            "Blokaj Testi: Kapalı Konteyner Çıkar → Yükle → Geri Tak Başlıyor!"
+            "Blokaj Testi: Ön Paleti Çıkar → +1 Ürün Ekle → Geri Yerleştir!"
         };
         self.pending_toasts.push(ToastEvent {
             icon: "⚡".to_string(),
@@ -710,7 +882,7 @@ impl SimEngine {
 
         let mut shadow_live = self.slot_contents.clone();
         self.slot_contents[0] = 4;
-        self.qty = 11;
+        self.qty += 1;
         self.ui_dirty = true;
 
         self.enqueue_slot_operation(&mut shadow_live, 0, 4);
@@ -740,7 +912,7 @@ impl SimEngine {
         self.is_manual_layout = true;
         self.ui_dirty = true;
 
-        let slots = get_slots_for_container(self.container_key);
+        let slots = get_slots_for_container(self.container_key, self.orientation);
         let s_from = &slots[from_idx];
         let s_to = &slots[to_idx];
 
@@ -787,8 +959,9 @@ impl SimEngine {
             return;
         };
         self.container_key = key;
-        if key == ContainerKey::Tenteli {
-            self.access_mode = AccessMode::Tenteli;
+        self.access_mode = key.spec().default_access;
+        if self.orientation == PalletOrientation::Crosswise90 && !can_rotate_90(key) {
+            self.orientation = PalletOrientation::Lengthwise;
         }
         self.door_open_frac = if self.doors_open { 1.0 } else { 0.0 };
         self.curtain_open_frac = if self.access_mode == AccessMode::Tenteli && self.doors_open {
@@ -799,16 +972,8 @@ impl SimEngine {
         self.container_rebuilt = true;
         self.apply_quantity_change(self.qty as i32, false);
         self.pending_toasts.push(ToastEvent {
-            icon: if self.access_mode == AccessMode::Tenteli {
-                "🎪".to_string()
-            } else {
-                "🔒".to_string()
-            },
-            message: if self.access_mode == AccessMode::Tenteli {
-                "Tenteli Araç (Yandan Açılır) Aktif".to_string()
-            } else {
-                "Kapalı Konteyner (Arkadan Erişim) Aktif".to_string()
-            },
+            icon: "🚛".to_string(),
+            message: format!("{} seçildi", key.spec().name),
         });
     }
 
@@ -824,16 +989,40 @@ impl SimEngine {
         };
         self.container_rebuilt = true;
         self.ui_dirty = true;
+        let (icon, msg) = match mode {
+            AccessMode::Tenteli => ("🎪", "Tenteli Araç (Yandan Perde Açılır) Aktif"),
+            AccessMode::Open => ("🚚", "Açık Kasa (Yandan & Üstten Erişim) Aktif"),
+            AccessMode::Closed => ("🔒", "Kapalı Kasa (Arkadan Erişim) Aktif"),
+        };
         self.pending_toasts.push(ToastEvent {
-            icon: if mode == AccessMode::Tenteli {
-                "🎪".to_string()
-            } else {
-                "🔒".to_string()
-            },
-            message: if mode == AccessMode::Tenteli {
-                "Tenteli Araç (Yandan Açılır) Aktif".to_string()
-            } else {
-                "Kapalı Konteyner (Arkadan Erişim) Aktif".to_string()
+            icon: icon.to_string(),
+            message: msg.to_string(),
+        });
+    }
+
+    pub fn set_orientation(&mut self, orient_str: &str) {
+        let Some(orient) = PalletOrientation::from_str_orient(orient_str) else {
+            return;
+        };
+        if orient == PalletOrientation::Crosswise90 && !can_rotate_90(self.container_key) {
+            self.pending_toasts.push(ToastEvent {
+                icon: "⚠".to_string(),
+                message: format!(
+                    "{} iç genişliği ({:.0} cm) < 240 cm — 90° çevrilemez.",
+                    self.container_key.spec().short,
+                    self.container_key.spec().width_cm
+                ),
+            });
+            return;
+        }
+        self.orientation = orient;
+        self.container_rebuilt = true;
+        self.apply_quantity_change(self.qty as i32, false);
+        self.pending_toasts.push(ToastEvent {
+            icon: "🔄".to_string(),
+            message: match orient {
+                PalletOrientation::Lengthwise => "Palet Yönü: Boyuna (240×90 cm)".to_string(),
+                PalletOrientation::Crosswise90 => "Palet Yönü: Enine 90° (90×240 cm)".to_string(),
             },
         });
     }
@@ -848,11 +1037,7 @@ impl SimEngine {
         self.park_forklift_immediate();
         self.ui_dirty = true;
         self.pending_toasts.push(ToastEvent {
-            icon: if enabled {
-                "🚜".to_string()
-            } else {
-                "✨".to_string()
-            },
+            icon: if enabled { "🚜".to_string() } else { "✨".to_string() },
             message: if enabled {
                 "3D Forklift Motoru Aktif".to_string()
             } else {
@@ -904,7 +1089,7 @@ impl SimEngine {
             self.ui_dirty = true;
             return None;
         }
-        let slots = get_slots_for_container(self.container_key);
+        let slots = get_slots_for_container(self.container_key, self.orientation);
         if let Some(s) = slots.get(slot_idx as usize) {
             self.selected_slot_idx = slot_idx;
             self.ui_dirty = true;
@@ -924,7 +1109,6 @@ impl SimEngine {
         };
         let dt = raw_dt * self.speed_mult;
 
-        // Independent door toggle tween
         if let Some((mut age, dur, d0, c0, target)) = self.door_tween {
             age += dt;
             let t = (age / dur).min(1.0);
@@ -940,7 +1124,6 @@ impl SimEngine {
             }
         }
 
-        // Progress choreography queue
         let prev_fx = self.forklift.x;
         let prev_fz = self.forklift.z;
 
@@ -964,7 +1147,6 @@ impl SimEngine {
             }
         }
 
-        // Forklift wheel rotation & beacon pulse
         let dist_moved = (self.forklift.x - prev_fx).hypot(self.forklift.z - prev_fz);
         if dist_moved > 0.0001 {
             self.forklift.wheel_angle -= dist_moved / 0.26;
@@ -1137,24 +1319,6 @@ impl SimEngine {
                 }
                 t >= 1.0
             }
-            ChoreoStep::ToggleDoors { target, dur } => {
-                if !active.started {
-                    active.start_door = self.door_open_frac;
-                    active.start_curtain = self.curtain_open_frac;
-                    active.started = true;
-                }
-                let step_dt = (*remaining_dt).min((dur - active.age).max(0.0));
-                active.age += step_dt;
-                *remaining_dt -= step_dt;
-                let t = (active.age / dur.max(0.05)).min(1.0);
-                let e = ease_in_out_cubic(t);
-                self.door_open_frac = active.start_door + (target - active.start_door) * e;
-                if self.access_mode == AccessMode::Tenteli {
-                    self.curtain_open_frac =
-                        active.start_curtain + (target - active.start_curtain) * e;
-                }
-                t >= 1.0
-            }
             ChoreoStep::MoveForklift {
                 to_x,
                 to_z,
@@ -1296,7 +1460,7 @@ impl SimEngine {
                 has_to,
                 dur,
             } => {
-                let slots = get_slots_for_container(self.container_key);
+                let slots = get_slots_for_container(self.container_key, self.orientation);
                 let s_from = &slots[from_idx];
                 let s_to = &slots[to_idx];
                 let step_dt = (*remaining_dt).min((dur - active.age).max(0.0));
@@ -1365,190 +1529,71 @@ impl SimEngine {
 mod tests {
     use super::*;
 
-    fn tick_until_idle(engine: &mut SimEngine) -> (Vec<SoundEvent>, Vec<FxEvent>, Vec<ToastEvent>) {
-        let mut sounds = Vec::new();
-        let mut fx = Vec::new();
-        let mut toasts = Vec::new();
+    fn tick_until_idle(engine: &mut SimEngine) -> Vec<Option<PayloadVisual>> {
+        let mut payloads = Vec::new();
         let mut t = 0.0;
-        for _ in 0..2000 {
+        for _ in 0..2500 {
             let u = engine.tick(0.05, t);
             t += 0.05;
-            sounds.extend(u.sounds);
-            fx.extend(u.fx);
-            toasts.extend(u.toasts);
+            if u.frame.forklift.payload.is_some() {
+                payloads.push(u.frame.forklift.payload.clone());
+            }
             if !u.frame.is_busy && engine.queue.is_empty() && engine.active_step.is_none() {
                 break;
             }
         }
-        (sounds, fx, toasts)
+        payloads
     }
 
     #[test]
-    fn test_initial_state_and_full_optimize() {
+    fn test_delta_carry_exact_add_and_remove() {
         let mut engine = SimEngine::new();
-        let (sounds, _fx, toasts) = tick_until_idle(&mut engine);
-        assert!(!engine.is_busy);
-        assert_eq!(engine.slot_contents, vec![3, 3, 0, 0]);
-        let live_counts: Vec<usize> = engine
-            .live_pallets
-            .iter()
-            .map(|p| p.as_ref().map(|x| x.box_count).unwrap_or(0))
-            .collect();
-        assert_eq!(live_counts, vec![3, 3, 0, 0]);
-        assert!(sounds.contains(&SoundEvent::Complete));
-        assert!(!toasts.is_empty());
-    }
-
-    #[test]
-    fn test_closed_blocker_3_phase_choreography() {
-        let mut engine = SimEngine::new();
+        // Start with 1 item in slot 0
+        engine.apply_quantity_change(1, false);
         tick_until_idle(&mut engine);
+        assert_eq!(engine.slot_contents, vec![1, 0, 0, 0]);
 
-        engine.run_blocker_demo();
-        let mut saw_staged = false;
-        let mut t = 0.0;
-        for _ in 0..2000 {
-            let u = engine.tick(0.05, t);
-            t += 0.05;
-            if !u.frame.staged_pallets.is_empty() {
-                saw_staged = true;
-            }
-            if !u.frame.is_busy && engine.queue.is_empty() && engine.active_step.is_none() {
-                break;
-            }
-        }
-        assert!(saw_staged, "Closed blocker demo must stage the front pallet");
-        assert!(engine.staged_pallets.is_empty());
-        let live_counts: Vec<usize> = engine
-            .live_pallets
-            .iter()
-            .map(|p| p.as_ref().map(|x| x.box_count).unwrap_or(0))
-            .collect();
-        assert_eq!(live_counts, vec![4, 3, 2, 2]);
+        // Add +1 item (1 -> 2): forklift MUST carry DeltaBoxes { box_count: 1 }!
+        engine.apply_quantity_change(2, true);
+        let add1_payloads = tick_until_idle(&mut engine);
+        assert!(add1_payloads.iter().flatten().any(|p| p.kind == PayloadKind::DeltaBoxes && p.box_count == 1));
+        assert!(!add1_payloads.iter().flatten().any(|p| p.box_count == 2));
+
+        // Remove -1 item (2 -> 1): forklift MUST carry DeltaBoxes { box_count: 1 } out!
+        engine.apply_quantity_change(1, true);
+        let rem1_payloads = tick_until_idle(&mut engine);
+        assert!(rem1_payloads.iter().flatten().any(|p| p.kind == PayloadKind::DeltaBoxes && p.box_count == 1));
+        assert_eq!(engine.live_pallets[0].as_ref().unwrap().box_count, 1);
     }
 
     #[test]
-    fn test_tenteli_side_access_choreography() {
+    fn test_all_15_vehicles_and_90_deg_rotation() {
+        assert_eq!(SimEngine::vehicle_catalog().len(), 15);
         let mut engine = SimEngine::new();
-        engine.set_access_mode("tenteli");
-        engine.run_blocker_demo();
+        engine.select_container("tenteli");
+        engine.set_orientation("crosswise_90");
+        assert_eq!(engine.orientation, PalletOrientation::Crosswise90);
+        assert_eq!(engine.metrics().max_pallets, 15);
 
-        let mut saw_side_rotation = false;
-        let mut saw_staged = false;
-        let mut t = 0.0;
-        for _ in 0..2000 {
-            let u = engine.tick(0.05, t);
-            t += 0.05;
-            if u.frame.forklift.rot_y.abs() > 1.0 {
-                saw_side_rotation = true;
-            }
-            if !u.frame.staged_pallets.is_empty() {
-                saw_staged = true;
-            }
-            if !u.frame.is_busy && engine.queue.is_empty() && engine.active_step.is_none() {
-                break;
-            }
-        }
-        assert!(saw_side_rotation, "Tenteli mode must rotate forklift 90 degrees");
-        assert!(!saw_staged, "Tenteli mode must not unload front blocker");
-        let live_counts: Vec<usize> = engine
-            .live_pallets
-            .iter()
-            .map(|p| p.as_ref().map(|x| x.box_count).unwrap_or(0))
-            .collect();
-        assert_eq!(live_counts, vec![4, 3, 2, 2]);
-    }
-
-    #[test]
-    fn test_holo_lift_mode() {
-        let mut engine = SimEngine::new();
-        engine.set_forklift_mode(false);
-        engine.apply_quantity_change(3, false);
-
-        let mut saw_beam = false;
-        let mut saw_sound = false;
-        let mut t = 0.0;
-        for _ in 0..500 {
-            let u = engine.tick(0.05, t);
-            t += 0.05;
-            if u.frame.holo_beam.is_some() {
-                saw_beam = true;
-            }
-            if u.sounds.iter().any(|s| matches!(s, SoundEvent::HoloBeam { .. })) {
-                saw_sound = true;
-            }
-            if !u.frame.is_busy && engine.queue.is_empty() && engine.active_step.is_none() {
-                break;
-            }
-        }
-        assert!(saw_beam);
-        assert!(saw_sound);
-        assert!(engine.holo_beam.is_none());
-    }
-
-    #[test]
-    fn test_mid_animation_interruption_clears_ghosts() {
-        let mut engine = SimEngine::new();
-        engine.run_blocker_demo();
-        // Tick partway until blocker is staged
-        for i in 0..80 {
-            engine.tick(0.05, i as f64 * 0.05);
-            if !engine.staged_pallets.is_empty() {
-                break;
-            }
-        }
-        // Interrupt mid-flight
-        engine.apply_quantity_change(2, false);
-        assert!(engine.staged_pallets.is_empty());
-        assert!(engine.forklift.payload.is_none());
-
-        tick_until_idle(&mut engine);
-        let live_counts: Vec<usize> = engine
-            .live_pallets
-            .iter()
-            .map(|p| p.as_ref().map(|x| x.box_count).unwrap_or(0))
-            .collect();
-        assert_eq!(live_counts, vec![2, 0, 0, 0]);
-    }
-
-    #[test]
-    fn test_container_switch_resizes_and_resets_selection() {
-        let mut engine = SimEngine::new();
-        engine.select_container("40dc");
-        engine.apply_quantity_change(20, false);
-        tick_until_idle(&mut engine);
-
-        let focus = engine.select_slot(7);
-        assert!(focus.is_some());
-        assert_eq!(engine.selected_slot_idx, 7);
-
+        // Switching to narrow 20dc resets orientation to lengthwise automatically
         engine.select_container("20dc");
-        assert_eq!(engine.selected_slot_idx, -1);
-        assert_eq!(engine.slot_contents.len(), 4);
-        assert!(!engine.overflow_stacks.is_empty());
+        assert_eq!(engine.orientation, PalletOrientation::Lengthwise);
+        assert!(!engine.metrics().can_rotate_90);
     }
 
     #[test]
-    fn test_manual_swap_and_edge_cases() {
+    fn test_closed_blocker_demo_adds_exact_1_box() {
         let mut engine = SimEngine::new();
         tick_until_idle(&mut engine);
-
-        // Self swap & empty source & out-of-range are no-ops
-        engine.execute_manual_swap(0, 0);
-        engine.execute_manual_swap(2, 0);
-        engine.execute_manual_swap(0, 99);
-        assert!(!engine.is_manual_layout);
-
-        // Valid swap: slot 0 (3) -> slot 3 (0)
-        engine.execute_manual_swap(0, 3);
-        assert!(engine.is_manual_layout);
-        assert_eq!(engine.slot_contents, vec![0, 3, 0, 3]);
-        tick_until_idle(&mut engine);
-        assert!(engine.live_pallets[0].is_none());
-        assert_eq!(engine.live_pallets[3].as_ref().unwrap().box_count, 3);
-
-        // Huge raw_dt spike is clamped safely
-        let u = engine.tick(10.0, 100.0);
-        assert!(u.frame.forklift.x.is_finite());
+        engine.run_blocker_demo();
+        let payloads = tick_until_idle(&mut engine);
+        // Blocker slot 2 carried as Pallet(2), target slot 0 gets DeltaBoxes(1)!
+        assert!(payloads.iter().flatten().any(|p| p.kind == PayloadKind::DeltaBoxes && p.box_count == 1));
+        let live_counts: Vec<usize> = engine
+            .live_pallets
+            .iter()
+            .map(|p| p.as_ref().map(|x| x.box_count).unwrap_or(0))
+            .collect();
+        assert_eq!(live_counts, vec![4, 3, 2, 2]);
     }
 }

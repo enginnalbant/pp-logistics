@@ -615,3 +615,78 @@ button {
   transition: all 0.15s;
 }
 .btn-copy:hover { background: rgba(14, 165, 233, 0.2); border-color: rgba(56, 189, 248, 0.45); }
+
+/* Vehicle Catalog Tabs & Scrollable List */
+.cat-tabs {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  padding: 3px; border-radius: 10px;
+  background: rgba(2, 6, 23, 0.8); border: 1px solid var(--border-soft);
+}
+.cat-tab {
+  padding: 5px 4px; border-radius: 7px; font-size: 9.5px; font-weight: 700;
+  color: var(--text-muted); transition: all 0.15s;
+}
+.cat-tab.active { background: rgba(14, 165, 233, 0.26); color: #fff; }
+.vehicle-list {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px;
+  max-height: 196px; overflow-y: auto; padding-right: 2px;
+}
+.access-btn.disabled {
+  opacity: 0.42; cursor: not-allowed; pointer-events: none;
+}
+.access-btn.active-amber {
+  background: rgba(245, 158, 11, 0.24); border-color: var(--amber); color: #fff;
+}
+
+/* Clearance Strip */
+.clearance-strip {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  padding: 7px 6px; text-align: center; gap: 4px;
+}
+.clearance-cell { display: flex; flex-direction: column; gap: 1px; }
+.cl-lbl { font-size: 8.5px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; }
+.cl-val { font-size: 11.5px; font-weight: 800; color: #f8fafc; }
+
+/* Report Buttons & Quick Gold Pill */
+.pill-gold {
+  color: #fde68a; border-color: rgba(251, 191, 36, 0.5);
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.22), rgba(180, 83, 9, 0.28));
+}
+.btn-report-gold {
+  width: 100%; padding: 10px 12px; border-radius: 12px;
+  background: linear-gradient(90deg, #f59e0b, #d97706);
+  color: #020617; font-weight: 800; font-size: 11.5px;
+  box-shadow: 0 8px 20px rgba(245, 158, 11, 0.28);
+  transition: filter 0.15s;
+}
+.btn-report-gold:hover { filter: brightness(1.08); }
+.btn-report-sub {
+  padding: 8px 8px; border-radius: 10px;
+  background: rgba(14, 165, 233, 0.14); border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #bae6fd; font-weight: 700; font-size: 10.5px;
+  transition: background 0.15s;
+}
+.btn-report-sub:hover { background: rgba(14, 165, 233, 0.26); }
+
+/* Report Preview Modal */
+.report-modal {
+  position: fixed; inset: 0; z-index: 90;
+  background: rgba(2, 6, 23, 0.92); backdrop-filter: blur(12px);
+  display: flex; flex-direction: column; padding: 14px; gap: 10px;
+}
+.report-modal-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px; border-radius: 14px; flex-wrap: wrap; gap: 8px;
+}
+.report-modal-title { font-size: 13px; font-weight: 800; color: #fde68a; }
+.report-modal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.modal-btn {
+  padding: 7px 12px; border-radius: 9px; font-size: 11.5px; font-weight: 700;
+  background: rgba(30, 41, 59, 0.9); border: 1px solid var(--border-soft); color: #e2e8f0;
+}
+.modal-btn-gold { background: linear-gradient(90deg, #f59e0b, #d97706); color: #020617; border-color: #fbbf24; }
+.modal-btn-sky { background: rgba(14, 165, 233, 0.24); border-color: rgba(56, 189, 248, 0.45); color: #e0f2fe; }
+.report-iframe {
+  flex: 1; width: 100%; border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 14px; background: #040914;
+}

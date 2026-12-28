@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::constants::{AccessMode, ContainerKey};
+use crate::constants::{AccessMode, ContainerKey, PalletOrientation};
 
 pub fn ease_in_out_cubic(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);
@@ -19,7 +19,11 @@ pub fn ease_in_out_sine(t: f64) -> f64 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PayloadKind {
+    /// Whole pallet (wooden base + box_count cartons)
     Pallet,
+    /// Exact delta cartons being added/removed on top of an existing pallet (no wooden base)
+    DeltaBoxes,
+    /// Exact delta cartons carried sideways (90°) when loading from side of Tenteli/Open vehicle
     SideBox,
 }
 
@@ -117,6 +121,7 @@ pub struct FrameSnapshot {
     pub is_busy: bool,
     pub container_key: ContainerKey,
     pub access_mode: AccessMode,
+    pub orientation: PalletOrientation,
     pub selected_slot_idx: i32,
 }
 
@@ -127,10 +132,6 @@ pub enum ChoreoStep {
         busy: bool,
     },
     EnsureAccessOpen {
-        dur: f64,
-    },
-    ToggleDoors {
-        target: f64,
         dur: f64,
     },
     MoveForklift {

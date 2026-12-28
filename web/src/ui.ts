@@ -1,9 +1,14 @@
 import type { WasmSimEngine } from './wasmBridge';
-import type { FrameSnapshot, MetricsSnapshot } from './types';
+import type { ContainerSpec, FrameSnapshot, MetricsSnapshot } from './types';
 import type { ThreeSceneManager } from './threeScene';
 import type { PixiMap2D } from './pixiMap';
 import type { AudioFX } from './audio';
 import { TelemetryAnimator, UiMotion } from './animations';
+import {
+  downloadDataUrl,
+  downloadFile,
+  generateInteractiveReportHtml,
+} from './reportGenerator';
 
 export class SimUI {
   private telemetryAnim = new TelemetryAnimator();
@@ -14,8 +19,11 @@ export class SimUI {
   private showDims = true;
   private dragModeEnabled = true;
   private rightPanelOpen = true;
+  private vehicleFilter: 'all' | 'container' | 'truck' = 'all';
+  private catalog: ContainerSpec[] = [];
   private lastMetrics: MetricsSnapshot | null = null;
   private lastFrame: FrameSnapshot | null = null;
+  private lastReportHtml = '';
 
   constructor(
     private engine: WasmSimEngine,
@@ -28,14 +36,6 @@ export class SimUI {
     return this.xray;
   }
 
-  public isShowCoG(): boolean {
-    return this.showCoG;
-  }
-
-  public isShowDims(): boolean {
-    return this.showDims;
-  }
-
   public setGpuBadge(runtimeMode: string, threeBackend: string, pixiBackend: string): void {
     const el = document.getElementById('gpuBackendBadge');
     if (el) {
@@ -43,7 +43,53 @@ export class SimUI {
     }
   }
 
+  private renderVehicleCatalog(): void {
+    const container = document.getElementById('containerBtns');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const activeKey = this.lastMetrics?.container.key ?? '20dc';
+    const filtered = this.catalog.filter(
+      (v) => this.vehicleFilter === 'all' || v.category === this.vehicleFilter,
+    );
+
+    for (const v of filtered) {
+      const btn = document.createElement('button');
+      btn.dataset.cont = v.key;
+      btn.className = `cont-btn${v.key === activeKey ? ' active' : ''}`;
+      const icon = v.category === 'container' ? '📦' : v.body_style === 'open_flatbed' ? '🚚' : '🚛';
+      btn.innerHTML = `
+        <div class="btn-strong">${icon} ${v.short}</div>
+        <div class="btn-sub">${Math.round(v.length_cm)}×${Math.round(v.width_cm)}×${Math.round(v.height_cm)} • ${v.vol_m3}m³</div>
+      `;
+      btn.title = `${v.name} (Maks ${(v.max_kg / 1000).toFixed(1)}t)`;
+      btn.addEventListener('click', () => {
+        this.motion.pulseElement(btn);
+        this.engine.select_container(v.key);
+        const isLong = v.length_cm >= 800;
+        this.threeScene.setCameraPreset('iso', isLong);
+        this.updateCameraButtonStyles('iso');
+      });
+      container.appendChild(btn);
+    }
+  }
+
+  private buildCurrentReport(): { html: string; filename: string; snapshotUrl: string } {
+    const m = this.lastMetrics ?? this.engine.get_metrics();
+    const snapshotUrl = this.threeScene.captureSnapshotDataUrl();
+    const html = generateInteractiveReportHtml(m, snapshotUrl);
+    const slug = m.container.key.replace(/[^a-z0-9_-]/gi, '_');
+    return {
+      html,
+      filename: `port-pilates-rapor-${slug}-${m.inside_boxes}adet.html`,
+      snapshotUrl,
+    };
+  }
+
   public bindEvents(): void {
+    this.catalog = this.engine.get_catalog();
+    this.renderVehicleCatalog();
+
     const leftSb = document.getElementById('leftSidebar')!;
     const rightPn = document.getElementById('rightPanel')!;
 
@@ -59,24 +105,30 @@ export class SimUI {
       this.motion.toggleRightPanel(rightPn, this.rightPanelOpen, () => this.threeScene.resize());
     });
 
-    document.querySelectorAll<HTMLButtonElement>('.cont-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const key = btn.dataset.cont;
-        if (!key) return;
-        this.motion.pulseElement(btn);
-        this.engine.select_container(key);
-        const isLong = key !== '20dc' && key !== '20hc';
-        this.threeScene.setCameraPreset('iso', isLong);
-        this.updateCameraButtonStyles('iso');
+    // Vehicle category filter tabs
+    document.querySelectorAll<HTMLButtonElement>('.cat-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        this.vehicleFilter = (tab.dataset.cat as 'all' | 'container' | 'truck') || 'all';
+        document.querySelectorAll<HTMLButtonElement>('.cat-tab').forEach((t) => {
+          t.classList.toggle('active', t === tab);
+        });
+        this.renderVehicleCatalog();
       });
     });
 
+    // Access modes
     document.getElementById('accessClosedBtn')?.addEventListener('click', () => this.engine.set_access_mode('closed'));
     document.getElementById('accessTenteliBtn')?.addEventListener('click', () => this.engine.set_access_mode('tenteli'));
+    document.getElementById('accessOpenBtn')?.addEventListener('click', () => this.engine.set_access_mode('open'));
 
+    // 90° Pallet orientation
+    document.getElementById('orientLengthBtn')?.addEventListener('click', () => this.engine.set_orientation('lengthwise'));
+    document.getElementById('orientCrossBtn')?.addEventListener('click', () => this.engine.set_orientation('crosswise_90'));
+
+    // Quantity controls (incremental uses exact delta forklift!)
     document.getElementById('btnPlus')?.addEventListener('click', () => {
       const qty = this.lastMetrics?.qty ?? 6;
-      if (qty < 40) this.engine.apply_quantity_change(qty + 1, true);
+      if (qty < 64) this.engine.apply_quantity_change(qty + 1, true);
     });
     document.getElementById('btnMinus')?.addEventListener('click', () => {
       const qty = this.lastMetrics?.qty ?? 6;
@@ -153,19 +205,16 @@ export class SimUI {
     });
 
     document.getElementById('unitWeightInput')?.addEventListener('input', (e) => {
-      const val = Number((e.target as HTMLInputElement).value) || 95;
-      this.engine.set_unit_kg(val);
+      this.engine.set_unit_kg(Number((e.target as HTMLInputElement).value) || 95);
     });
 
     document.getElementById('palletWeightInput')?.addEventListener('input', (e) => {
-      const val = Number((e.target as HTMLInputElement).value) || 25;
-      this.engine.set_pallet_tare_kg(val);
+      this.engine.set_pallet_tare_kg(Number((e.target as HTMLInputElement).value) || 25);
     });
 
     document.querySelectorAll<HTMLButtonElement>('.speed-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const speed = Number(btn.dataset.speed) || 1.0;
-        this.engine.set_speed_mult(speed);
+        this.engine.set_speed_mult(Number(btn.dataset.speed) || 1.0);
         document.querySelectorAll<HTMLButtonElement>('.speed-btn').forEach((b) => {
           b.classList.toggle('active', b === btn);
         });
@@ -181,6 +230,7 @@ export class SimUI {
         this.threeScene.rebuildContainer(
           this.lastMetrics.container,
           this.lastMetrics.access_mode,
+          this.lastMetrics.orientation,
           this.xray,
           this.lastMetrics.slots,
           this.lastFrame.door_open_frac,
@@ -210,11 +260,52 @@ export class SimUI {
     document.querySelectorAll<HTMLButtonElement>('.cam-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const preset = btn.dataset.cam || 'iso';
-        const key = this.lastMetrics?.container.key ?? '20dc';
-        const isLong = key !== '20dc' && key !== '20hc';
+        const isLong = (this.lastMetrics?.container.length_cm ?? 590) >= 800;
         this.threeScene.setCameraPreset(preset, isLong);
         this.updateCameraButtonStyles(preset);
       });
+    });
+
+    // Interactive Report Preview & Downloads
+    const reportModal = document.getElementById('reportModal')!;
+    const reportFrame = document.getElementById('reportPreviewFrame') as HTMLIFrameElement;
+
+    const openReportModal = () => {
+      const built = this.buildCurrentReport();
+      this.lastReportHtml = built.html;
+      reportFrame.srcdoc = built.html;
+      reportModal.classList.remove('hidden');
+    };
+
+    document.getElementById('btnPreviewReport')?.addEventListener('click', openReportModal);
+    document.getElementById('quickReportBtn')?.addEventListener('click', openReportModal);
+    document.getElementById('modalCloseBtn')?.addEventListener('click', () => reportModal.classList.add('hidden'));
+
+    document.getElementById('btnDownloadReportHtml')?.addEventListener('click', () => {
+      const built = this.buildCurrentReport();
+      downloadFile(built.filename, built.html, 'text/html;charset=utf-8');
+      this.motion.showToast('⬇️', `İnteraktif rapor indirildi: ${built.filename}`);
+    });
+
+    document.getElementById('modalDownloadHtmlBtn')?.addEventListener('click', () => {
+      const m = this.lastMetrics ?? this.engine.get_metrics();
+      const html = this.lastReportHtml || this.buildCurrentReport().html;
+      const fname = `port-pilates-rapor-${m.container.key}-${m.inside_boxes}adet.html`;
+      downloadFile(fname, html, 'text/html;charset=utf-8');
+      this.motion.showToast('⬇️', `İnteraktif rapor indirildi: ${fname}`);
+    });
+
+    document.getElementById('modalPrintBtn')?.addEventListener('click', () => {
+      reportFrame.contentWindow?.print();
+    });
+
+    document.getElementById('btnDownloadSnapshotPng')?.addEventListener('click', () => {
+      const m = this.lastMetrics ?? this.engine.get_metrics();
+      const url = this.threeScene.captureSnapshotDataUrl();
+      if (url) {
+        downloadDataUrl(`port-pilates-3d-${m.container.key}-${m.inside_boxes}adet.png`, url);
+        this.motion.showToast('🖼️', '3D sahne görseli (PNG) indirildi!');
+      }
     });
 
     document.getElementById('btnCopyPlan')?.addEventListener('click', async () => {
@@ -236,9 +327,8 @@ export class SimUI {
       }
     });
 
-    // Connect 3D & 2D interactive callbacks to Rust engine
     const handleSelect = (slotIdx: number) => {
-      const focus = this.engine.select_slot(slotIdx) as [number, number, number] | null;
+      const focus = this.engine.select_slot(slotIdx);
       this.threeScene.focusSlot(focus);
     };
     const handleSwap = (fromIdx: number, toIdx: number) => {
@@ -271,20 +361,41 @@ export class SimUI {
   public updateMetrics(m: MetricsSnapshot): void {
     this.lastMetrics = m;
 
-    // Container & Access buttons
+    // Highlight active vehicle
     document.querySelectorAll<HTMLButtonElement>('.cont-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.cont === m.container.key);
     });
+
+    // Access mode buttons
     const closedBtn = document.getElementById('accessClosedBtn');
     const tenteliBtn = document.getElementById('accessTenteliBtn');
+    const openBtn = document.getElementById('accessOpenBtn');
     if (closedBtn) closedBtn.className = m.access_mode === 'closed' ? 'access-btn active-sky' : 'access-btn';
     if (tenteliBtn) tenteliBtn.className = m.access_mode === 'tenteli' ? 'access-btn active-emerald' : 'access-btn';
+    if (openBtn) openBtn.className = m.access_mode === 'open' ? 'access-btn active-amber' : 'access-btn';
 
-    // Manual badges
+    // 90° Orientation buttons
+    const lenBtn = document.getElementById('orientLengthBtn');
+    const crossBtn = document.getElementById('orientCrossBtn');
+    const orientHint = document.getElementById('orientHint');
+    if (lenBtn) lenBtn.className = m.orientation === 'lengthwise' ? 'access-btn active-sky' : 'access-btn';
+    if (crossBtn) {
+      if (!m.can_rotate_90) {
+        crossBtn.className = 'access-btn disabled';
+      } else {
+        crossBtn.className = m.orientation === 'crosswise_90' ? 'access-btn active-emerald' : 'access-btn';
+      }
+    }
+    if (orientHint) {
+      orientHint.textContent = m.can_rotate_90
+        ? `Uygun (${Math.round(m.container.width_cm)} cm)`
+        : `Dar (<240 cm)`;
+    }
+
     document.getElementById('manualBadgePill')?.classList.toggle('hidden', !m.is_manual_layout);
     document.getElementById('btnResetManualSide')?.classList.toggle('hidden', !m.is_manual_layout);
 
-    // Switches & checkboxes
+    // Switches
     const toggle200Btn = document.getElementById('toggle200cmBtn');
     const toggle200Thumb = document.getElementById('toggle200cmThumb');
     if (toggle200Btn && toggle200Thumb) {
@@ -309,7 +420,7 @@ export class SimUI {
     const engineSub = document.getElementById('engineModeSub');
     if (engineSub) {
       engineSub.textContent = m.forklift_enabled
-        ? 'Açık: Çarpışmasız 3D Forklift'
+        ? 'Açık: Birebir Adet Taşıyan 3D Forklift'
         : 'Kapalı: Holo-Lift Manyetik Lazer';
     }
     const quickEng = document.getElementById('quickEngineLabel');
@@ -318,7 +429,6 @@ export class SimUI {
     (document.getElementById('toggleDoors') as HTMLInputElement).checked = m.doors_open;
     (document.getElementById('toggleDunnage') as HTMLInputElement).checked = m.show_dunnage;
 
-    // Qty & Presets
     const qtyInput = document.getElementById('qtyInput') as HTMLInputElement;
     if (document.activeElement !== qtyInput) qtyInput.value = String(m.qty);
     const fillMaxLabel = document.getElementById('fillMaxLabel');
@@ -327,22 +437,34 @@ export class SimUI {
       btn.classList.toggle('active', Number(btn.dataset.qty) === m.qty);
     });
 
-    // Right Card 1: Hero Summary
     const setText = (id: string, val: string) => {
       const el = document.getElementById(id);
       if (el) el.textContent = val;
     };
-    setText('rtAccessBadge', m.access_mode === 'tenteli' ? '🎪 Tenteli' : '🔒 Kapalı');
+
+    setText('rtVehicleSubtitle', `${m.container.name} • ${m.nx}×${m.ny} Sağa Yaslı`);
+    setText(
+      'rtAccessBadge',
+      m.access_mode === 'tenteli' ? '🎪 Tenteli' : m.access_mode === 'open' ? '🚚 Açık Kasa' : '🔒 Kapalı',
+    );
     setText('rtGradePill', m.grade);
     setText('rtQty', String(m.inside_boxes));
     setText('rtPallets', String(m.occupied.length));
-    setText('rtMaxPallets', `/ ${m.container.max_pallets} slot`);
+    setText('rtMaxPallets', `/ ${m.max_pallets} slot`);
     setText('rtNetKg', Math.round(m.total_net_kg).toLocaleString('tr-TR'));
     setText('rtTareKg', Math.round(m.total_tare_kg).toLocaleString('tr-TR'));
     setText('rtRemCap', `+${m.rem_cap} ekipman`);
     setText('rtGrossVol', `${m.total_gross_vol_m3.toFixed(2)} m³ dolu`);
 
-    // Stack distribution bar
+    // Clearance Strip
+    setText('clFrontBack', `${Math.round(m.clearance.front_back_cm)} cm`);
+    setText('clSide', `${Math.round(m.clearance.side_cm)} cm`);
+    setText('clRoof', `${Math.round(m.clearance.roof_cm)} cm`);
+
+    setText(
+      'rtOrientSummary',
+      `Palet: ${Math.round(m.pallet_l_cm)}×${Math.round(m.pallet_w_cm)} cm (${m.orientation === 'crosswise_90' ? 'Enine 90°' : 'Boyuna'})`,
+    );
     setText('rtStackSummary', m.occupied.length > 0 ? m.occupied.map((p) => p.box_count).join(' + ') : 'Boş');
     const distBar = document.getElementById('stackDistBar');
     if (distBar) {
@@ -356,7 +478,6 @@ export class SimUI {
       }
     }
 
-    // Card 2: Telemetry Rings & CoG via anime.js
     setText('rtStabilityBadge', m.stability);
     setText('cogCoordsText', `X:${m.cog.x_cm}cm • Z:${m.cog.z_cm}cm`);
     setText(
@@ -369,7 +490,6 @@ export class SimUI {
     );
     this.telemetryAnim.animateMetrics(m);
 
-    // Sync PixiJS 2D Interactive Map & 3D Static Overlays
     this.pixiMap.sync(m, this.lastFrame?.is_busy ?? false);
     this.threeScene.syncStaticOverlays(m, m.show_dunnage, this.showCoG, this.showDims);
 
@@ -397,13 +517,13 @@ export class SimUI {
                 <span class="text-sky" style="font-size:9.5px">${p.box_count}x (${Math.round(p.total_h_cm)}cm)</span>
               </div>
               <div class="pallet-row-bot">
-                <span>${p.gross_vol_m3.toFixed(2)} m³</span>
+                <span>${Math.round(p.pallet_l_cm)}×${Math.round(p.pallet_w_cm)}cm • ${p.gross_vol_m3.toFixed(2)} m³</span>
                 <span style="color:#e2e8f0;font-weight:600">${Math.round(p.gross_kg)} kg</span>
               </div>
             </div>
           `;
           btn.onclick = () => {
-            const focus = this.engine.select_slot(p.slot_idx) as [number, number, number] | null;
+            const focus = this.engine.select_slot(p.slot_idx);
             this.threeScene.focusSlot(focus);
           };
           list.appendChild(btn);
@@ -430,6 +550,7 @@ export class SimUI {
           btn.onclick = () => {
             if (item.action_id === 'enable_200cm') this.engine.set_200cm_mode(true);
             else if (item.action_id === 'enable_dunnage') this.engine.set_show_dunnage(true);
+            else if (item.action_id === 'enable_crosswise') this.engine.set_orientation('crosswise_90');
           };
           card.appendChild(btn);
         }

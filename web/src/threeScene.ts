@@ -5,6 +5,7 @@ import type {
   FrameSnapshot,
   FxEvent,
   MetricsSnapshot,
+  PalletOrientation,
   PayloadVisual,
   SlotDef,
 } from './types';
@@ -21,6 +22,7 @@ const FIXED = {
 interface PalletMeshRecord {
   slotIdx: number;
   boxCount: number;
+  orientation: PalletOrientation;
   group: THREE.Group;
   boxes: THREE.Mesh[];
   highlightFrame: THREE.LineSegments;
@@ -92,7 +94,7 @@ export class ThreeSceneManager {
   private texCorrugated!: THREE.CanvasTexture;
 
   private liveMap = new Map<number, PalletMeshRecord>();
-  private stagedMap = new Map<number, { boxCount: number; group: THREE.Group }>();
+  private stagedMap = new Map<number, { boxCount: number; orientation: PalletOrientation; group: THREE.Group }>();
   private holoBeamGroup: THREE.Group | null = null;
   private holoScanRing: THREE.Mesh | null = null;
   private holoColorHex = 0;
@@ -130,6 +132,7 @@ export class ThreeSceneManager {
   private isBusy = false;
   private selectedSlotIdx = -1;
   private hoveredSlotIdx = -1;
+  private currentOrientation: PalletOrientation = 'lengthwise';
   private currentSlots: SlotDef[] = [];
   private currentSlotCounts: number[] = [];
 
@@ -163,9 +166,8 @@ export class ThreeSceneManager {
 
     const w = Math.max(1, containerEl.clientWidth);
     const h = Math.max(1, containerEl.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 140);
+    this.camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 160);
 
-    // Attempt WebGPU first, fall back cleanly to WebGL2
     let initializedWebGPU = false;
     if (typeof navigator !== 'undefined' && 'gpu' in navigator && (navigator as Navigator & { gpu?: unknown }).gpu) {
       try {
@@ -190,7 +192,12 @@ export class ThreeSceneManager {
     }
 
     if (!initializedWebGPU) {
-      const glRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+      const glRenderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: false,
+        preserveDrawingBuffer: true,
+      });
       glRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       glRenderer.setSize(w, h, false);
       glRenderer.shadowMap.enabled = true;
@@ -201,15 +208,15 @@ export class ThreeSceneManager {
       this.backend = 'WebGL2';
     }
 
-    this.scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.75));
+    this.scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.78));
     const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.05);
     keyLight.position.set(12, 18, 12);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
     keyLight.shadow.mapSize.height = 2048;
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 50;
-    const d = 16;
+    keyLight.shadow.camera.far = 55;
+    const d = 18;
     keyLight.shadow.camera.left = -d;
     keyLight.shadow.camera.right = d;
     keyLight.shadow.camera.top = d;
@@ -222,7 +229,7 @@ export class ThreeSceneManager {
     this.scene.add(rimLight);
 
     this.groundMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(120, 120),
+      new THREE.PlaneGeometry(140, 140),
       new THREE.MeshStandardMaterial({ color: 0x0c1424, roughness: 0.46, metalness: 0.22 }),
     );
     this.groundMesh.rotation.x = -Math.PI / 2;
@@ -230,7 +237,7 @@ export class ThreeSceneManager {
     this.groundMesh.receiveShadow = true;
     this.scene.add(this.groundMesh);
 
-    this.gridHelper = new THREE.GridHelper(60, 60, 0x1e3a5f, 0x142035);
+    this.gridHelper = new THREE.GridHelper(70, 70, 0x1e3a5f, 0x142035);
     this.gridHelper.position.y = -0.03;
     this.scene.add(this.gridHelper);
 
@@ -262,6 +269,15 @@ export class ThreeSceneManager {
     return this.backend;
   }
 
+  public captureSnapshotDataUrl(): string {
+    try {
+      this.renderer.render(this.scene, this.camera);
+      return this.canvas.toDataURL('image/png');
+    } catch {
+      return '';
+    }
+  }
+
   public setDragMode(enabled: boolean): void {
     this.dragModeEnabled = enabled;
   }
@@ -278,7 +294,7 @@ export class ThreeSceneManager {
   public setCameraPreset(preset: string, isLong: boolean): void {
     this.orbit360 = preset === 'orbit360';
     this.followForklift = preset === 'follow';
-    const dist = isLong ? 17.5 : 11.2;
+    const dist = isLong ? 17.8 : 11.2;
     this.camCtrl.desiredTarget.set(0.4, 1.0, 0);
 
     if (preset === 'iso' || preset === 'orbit360' || preset === 'follow') {
@@ -314,6 +330,7 @@ export class ThreeSceneManager {
   public rebuildContainer(
     cont: ContainerSpec,
     accessMode: AccessMode,
+    orientation: PalletOrientation,
     xray: boolean,
     slots: SlotDef[],
     doorOpenFrac: number,
@@ -324,13 +341,17 @@ export class ThreeSceneManager {
     this.doorPivots = [];
     this.curtainGroups = [];
     this.currentSlots = slots;
+    this.currentOrientation = orientation;
 
     const L = cont.length_cm / 100;
     const W = cont.width_cm / 100;
     const H = cont.height_cm / 100;
     const wallT = 0.06;
     const isTenteli = accessMode === 'tenteli';
+    const isOpenFlatbed = accessMode === 'open' || cont.body_style === 'open_flatbed';
+    const isOpenTop = cont.body_style === 'open_top_container';
 
+    // Floor
     const floor = new THREE.Mesh(
       new THREE.BoxGeometry(L, 0.08, W),
       new THREE.MeshStandardMaterial({ map: this.texFloor, roughness: 0.85 }),
@@ -339,24 +360,11 @@ export class ThreeSceneManager {
     floor.receiveShadow = true;
     this.containerGroup.add(floor);
 
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: isTenteli ? 0x334155 : 0x1e3a5f,
-      metalness: 0.5,
-      roughness: 0.42,
-    });
+    const frameColor = isOpenFlatbed ? 0x475569 : isTenteli ? 0x334155 : 0x1e3a5f;
+    const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, metalness: 0.5, roughness: 0.42 });
+
+    // Bottom rails always present
     [
-      [-L / 2 - wallT / 2, -W / 2 - wallT / 2],
-      [-L / 2 - wallT / 2, W / 2 + wallT / 2],
-      [L / 2 + wallT / 2, -W / 2 - wallT / 2],
-      [L / 2 + wallT / 2, W / 2 + wallT / 2],
-    ].forEach(([px, pz]) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.09, H + 0.12, 0.09), frameMat);
-      m.position.set(px, H / 2, pz);
-      this.containerGroup.add(m);
-    });
-    [
-      [-W / 2 - wallT / 2, H + 0.03],
-      [W / 2 + wallT / 2, H + 0.03],
       [-W / 2 - wallT / 2, -0.04],
       [W / 2 + wallT / 2, -0.04],
     ].forEach(([rz, ry]) => {
@@ -365,8 +373,6 @@ export class ThreeSceneManager {
       this.containerGroup.add(m);
     });
     [
-      [-L / 2 - wallT / 2, H + 0.03],
-      [L / 2 + wallT / 2, H + 0.03],
       [-L / 2 - wallT / 2, -0.04],
       [L / 2 + wallT / 2, -0.04],
     ].forEach(([rx, ry]) => {
@@ -386,72 +392,137 @@ export class ThreeSceneManager {
       depthWrite: !xray,
     });
 
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, H, W), wallMat);
-    backWall.position.set(-L / 2 - wallT / 2, H / 2, 0);
-    this.containerGroup.add(backWall);
+    if (isOpenFlatbed) {
+      // Open Flatbed / Açık Kasa: front headboard + low 42cm sideboards
+      const boardH = 0.42;
+      const headH = Math.min(H, 1.45);
+      const headBoard = new THREE.Mesh(new THREE.BoxGeometry(0.08, headH, W + 0.08), frameMat);
+      headBoard.position.set(-L / 2 - 0.04, headH / 2, 0);
+      this.containerGroup.add(headBoard);
 
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(L, wallT, W), wallMat);
-    roof.position.set(0, H + wallT / 2, 0);
-    this.containerGroup.add(roof);
-
-    if (isTenteli) {
-      const curtainMat = new THREE.MeshStandardMaterial({
-        color: 0x0ea5e9,
+      const boardMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
         transparent: true,
-        opacity: xray ? 0.25 : 0.88,
-        roughness: 0.65,
-        side: THREE.DoubleSide,
-        depthWrite: !xray,
+        opacity: xray ? 0.35 : 0.85,
+        metalness: 0.35,
+        roughness: 0.5,
       });
       [-1, 1].forEach((side) => {
-        const cGroup = new THREE.Group();
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(L - 0.1, H - 0.08, 0.03), curtainMat);
-        mesh.position.set(L / 2 - 0.05, H / 2, 0);
-        cGroup.add(mesh);
-        cGroup.position.set(-L / 2, 0, side * (W / 2 + 0.04));
-        this.containerGroup.add(cGroup);
-        this.curtainGroups.push(cGroup);
+        const sb = new THREE.Mesh(new THREE.BoxGeometry(L, boardH, 0.04), boardMat);
+        sb.position.set(0, boardH / 2, side * (W / 2 + 0.03));
+        this.containerGroup.add(sb);
       });
     } else {
+      // Corner posts + Top frame
+      [
+        [-L / 2 - wallT / 2, -W / 2 - wallT / 2],
+        [-L / 2 - wallT / 2, W / 2 + wallT / 2],
+        [L / 2 + wallT / 2, -W / 2 - wallT / 2],
+        [L / 2 + wallT / 2, W / 2 + wallT / 2],
+      ].forEach(([px, pz]) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.09, H + 0.12, 0.09), frameMat);
+        m.position.set(px, H / 2, pz);
+        this.containerGroup.add(m);
+      });
+      [
+        [-W / 2 - wallT / 2, H + 0.03],
+        [W / 2 + wallT / 2, H + 0.03],
+      ].forEach(([rz, ry]) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(L + 0.16, 0.08, 0.08), frameMat);
+        m.position.set(0, ry, rz);
+        this.containerGroup.add(m);
+      });
+      [
+        [-L / 2 - wallT / 2, H + 0.03],
+        [L / 2 + wallT / 2, H + 0.03],
+      ].forEach(([rx, ry]) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, W + 0.16), frameMat);
+        m.position.set(rx, ry, 0);
+        this.containerGroup.add(m);
+      });
+
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, H, W), wallMat);
+      backWall.position.set(-L / 2 - wallT / 2, H / 2, 0);
+      this.containerGroup.add(backWall);
+
+      if (!isOpenTop) {
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(L, wallT, W), wallMat);
+        roof.position.set(0, H + wallT / 2, 0);
+        this.containerGroup.add(roof);
+      } else {
+        // Open Top cross bows
+        const bowCount = Math.max(3, Math.floor(L / 1.5));
+        for (let i = 1; i < bowCount; i++) {
+          const bx = -L / 2 + (i * L) / bowCount;
+          const bow = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, W), frameMat);
+          bow.position.set(bx, H + 0.02, 0);
+          this.containerGroup.add(bow);
+        }
+      }
+
+      if (isTenteli) {
+        const curtainMat = new THREE.MeshStandardMaterial({
+          color: 0x0ea5e9,
+          transparent: true,
+          opacity: xray ? 0.25 : 0.88,
+          roughness: 0.65,
+          side: THREE.DoubleSide,
+          depthWrite: !xray,
+        });
+        [-1, 1].forEach((side) => {
+          const cGroup = new THREE.Group();
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(L - 0.1, H - 0.08, 0.03), curtainMat);
+          mesh.position.set(L / 2 - 0.05, H / 2, 0);
+          cGroup.add(mesh);
+          cGroup.position.set(-L / 2, 0, side * (W / 2 + 0.04));
+          this.containerGroup.add(cGroup);
+          this.curtainGroups.push(cGroup);
+        });
+      } else {
+        [-1, 1].forEach((side) => {
+          const wMesh = new THREE.Mesh(new THREE.BoxGeometry(L, H, wallT), wallMat);
+          wMesh.position.set(0, H / 2, side * (W / 2 + wallT / 2));
+          this.containerGroup.add(wMesh);
+        });
+      }
+
+      // Rear double doors
+      const doorW = W / 2 - 0.02;
+      const doorMat = new THREE.MeshStandardMaterial({ map: this.texCorrugated, metalness: 0.45, roughness: 0.48 });
+      const barMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.22 });
       [-1, 1].forEach((side) => {
-        const wMesh = new THREE.Mesh(new THREE.BoxGeometry(L, H, wallT), wallMat);
-        wMesh.position.set(0, H / 2, side * (W / 2 + wallT / 2));
-        this.containerGroup.add(wMesh);
+        const pivot = new THREE.Group();
+        pivot.position.set(L / 2 + wallT / 2, H / 2, side * (W / 2 + wallT / 2));
+        const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.05, H - 0.06, doorW), doorMat);
+        doorMesh.position.set(0, 0, -side * (doorW / 2));
+        pivot.add(doorMesh);
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, H - 0.2, 8), barMat);
+        bar.position.set(0.04, 0, -side * (doorW * 0.72));
+        pivot.add(bar);
+        this.containerGroup.add(pivot);
+        this.doorPivots.push({ pivot, side });
       });
     }
 
     const wire = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(L, H, W)),
       new THREE.LineBasicMaterial({
-        color: isTenteli ? 0x10b981 : 0x38bdf8,
+        color: isOpenFlatbed ? 0xf59e0b : isTenteli ? 0x10b981 : 0x38bdf8,
         transparent: true,
-        opacity: xray ? 0.48 : 0.18,
+        opacity: xray ? 0.45 : 0.18,
       }),
     );
     wire.position.set(0, H / 2, 0);
     this.containerGroup.add(wire);
 
-    const doorW = W / 2 - 0.02;
-    const doorMat = new THREE.MeshStandardMaterial({ map: this.texCorrugated, metalness: 0.45, roughness: 0.48 });
-    const barMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.22 });
-    [-1, 1].forEach((side) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(L / 2 + wallT / 2, H / 2, side * (W / 2 + wallT / 2));
-      const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.05, H - 0.06, doorW), doorMat);
-      doorMesh.position.set(0, 0, -side * (doorW / 2));
-      pivot.add(doorMesh);
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, H - 0.2, 8), barMat);
-      bar.position.set(0.04, 0, -side * (doorW * 0.72));
-      pivot.add(bar);
-      this.containerGroup.add(pivot);
-      this.doorPivots.push({ pivot, side });
-    });
-
     this.updateDoorsAndCurtains(doorOpenFrac, curtainOpenFrac);
+
+    const pL = (orientation === 'crosswise_90' ? FIXED.PALLET_W : FIXED.PALLET_L) / 100;
+    const pW = (orientation === 'crosswise_90' ? FIXED.PALLET_L : FIXED.PALLET_W) / 100;
 
     slots.forEach((s, idx) => {
       const decal = new THREE.Mesh(
-        new THREE.PlaneGeometry(FIXED.PALLET_L / 100 - 0.04, FIXED.PALLET_W / 100 - 0.02),
+        new THREE.PlaneGeometry(pL - 0.02, pW - 0.02),
         new THREE.MeshBasicMaterial({
           map: this.createSlotDecalTexture(idx + 1, s.label, s.lane === 'right'),
           transparent: true,
@@ -484,26 +555,30 @@ export class ThreeSceneManager {
   ): void {
     this.currentSlots = metrics.slots;
     this.currentSlotCounts = metrics.slot_contents;
+    this.currentOrientation = metrics.orientation;
 
-    // Dunnage airbags
+    // Dunnage airbags placed in the LEFT side clearance (since pallets are flushed right with zero gap)
     this.disposeGroup(this.dunnageGroup);
-    if (showDunnage && metrics.occupied.length > 0) {
+    if (showDunnage && metrics.occupied.length > 0 && metrics.clearance.side_cm >= 14) {
       const cont = metrics.container;
       const L = cont.length_cm / 100;
       const W = cont.width_cm / 100;
-      const gapW = W - 1.84;
-      const bagThick = Math.max(0.18, Math.min(gapW - 0.06, 0.48));
+      const gapW = metrics.clearance.side_cm / 100;
+      const bagThick = Math.max(0.14, Math.min(gapW - 0.04, 0.48));
+      const bagZ = W / 2 - gapW / 2;
       const bagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.62 });
       const stripeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
 
-      for (let r = 0; r < cont.nx; r++) {
-        const bx = -L / 2 + r * 2.4 + 1.2;
+      const pL = metrics.pallet_l_cm / 100;
+      for (let r = 0; r < metrics.nx; r++) {
+        const bx = -L / 2 + 0.02 + r * pL + pL / 2;
         const bagGroup = new THREE.Group();
-        const bag = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.15, bagThick), bagMat);
+        const bagLen = Math.min(1.0, pL * 0.72);
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(bagLen, 1.15, bagThick), bagMat);
         bag.castShadow = true;
         bagGroup.add(bag);
-        bagGroup.add(new THREE.Mesh(new THREE.BoxGeometry(1.01, 0.14, bagThick + 0.01), stripeMat));
-        bagGroup.position.set(bx, 0.72, 0);
+        bagGroup.add(new THREE.Mesh(new THREE.BoxGeometry(bagLen + 0.01, 0.14, bagThick + 0.01), stripeMat));
+        bagGroup.position.set(bx, 0.72, bagZ);
         this.dunnageGroup.add(bagGroup);
       }
     }
@@ -558,10 +633,10 @@ export class ThreeSceneManager {
   public applyFrame(frame: FrameSnapshot, fxEvents: FxEvent[], rawDt: number): void {
     this.isBusy = frame.is_busy;
     this.selectedSlotIdx = frame.selected_slot_idx;
+    this.currentOrientation = frame.orientation;
 
     this.updateDoorsAndCurtains(frame.door_open_frac, frame.curtain_open_frac);
 
-    // Forklift pose
     const fk = frame.forklift;
     this.forkliftRoot.visible = fk.visible;
     this.forkliftRoot.position.set(fk.x, 0, fk.z);
@@ -573,19 +648,19 @@ export class ThreeSceneManager {
     }
     this.forkliftBeaconLight.intensity = fk.beacon_intensity;
     (this.forkliftBeaconDome.material as THREE.MeshStandardMaterial).emissiveIntensity = fk.beacon_intensity;
-    this.syncForkliftPayload(fk.payload);
+    this.syncForkliftPayload(fk.payload, frame.orientation);
 
     // Reconcile live pallets
     const activeSlotIds = new Set<number>();
     for (const lp of frame.live_pallets) {
       activeSlotIds.add(lp.slot_idx);
       let rec = this.liveMap.get(lp.slot_idx);
-      if (!rec || rec.boxCount !== lp.box_count) {
+      if (!rec || rec.boxCount !== lp.box_count || rec.orientation !== frame.orientation) {
         if (rec) {
           this.cargoGroup.remove(rec.group);
           this.disposeObject(rec.group);
         }
-        rec = this.createPalletRecord(lp.slot_idx, lp.box_count, lp.x, lp.z);
+        rec = this.createPalletRecord(lp.slot_idx, lp.box_count, lp.x, lp.z, frame.orientation);
         this.liveMap.set(lp.slot_idx, rec);
       }
       if (!(this.drag3D.active && this.drag3D.sourceSlotIdx === lp.slot_idx)) {
@@ -605,15 +680,15 @@ export class ThreeSceneManager {
     for (const sp of frame.staged_pallets) {
       activeStageIds.add(sp.id);
       let rec = this.stagedMap.get(sp.id);
-      if (!rec || rec.boxCount !== sp.box_count) {
+      if (!rec || rec.boxCount !== sp.box_count || rec.orientation !== frame.orientation) {
         if (rec) {
           this.stagedGroup.remove(rec.group);
           this.disposeObject(rec.group);
         }
-        const built = this.createPalletGroupOnly(sp.slot_idx, sp.box_count);
+        const built = this.createPalletGroupOnly(sp.slot_idx, sp.box_count, frame.orientation);
         built.position.set(sp.x, 0, sp.z);
         this.stagedGroup.add(built);
-        rec = { boxCount: sp.box_count, group: built };
+        rec = { boxCount: sp.box_count, orientation: frame.orientation, group: built };
         this.stagedMap.set(sp.id, rec);
       }
       rec.group.position.set(sp.x, 0, sp.z);
@@ -650,7 +725,6 @@ export class ThreeSceneManager {
       this.holoScanRing = null;
     }
 
-    // Spawn FX events from Rust
     for (const ev of fxEvents) {
       if (ev.type === 'soft_ring') {
         this.spawnSoftRing(ev.x, ev.y, ev.z, ev.color_hex, ev.max_scale);
@@ -659,7 +733,6 @@ export class ThreeSceneManager {
       }
     }
 
-    // Camera animation
     if (this.orbit360) {
       this.camCtrl.desiredSpherical.theta += rawDt * 0.22;
     }
@@ -675,7 +748,6 @@ export class ThreeSceneManager {
     this.camera.position.setFromSpherical(this.camCtrl.spherical).add(this.camCtrl.target);
     this.camera.lookAt(this.camCtrl.target);
 
-    // Update FX rings & particles
     for (let i = this.fxRings.length - 1; i >= 0; i--) {
       const r = this.fxRings[i];
       r.age += rawDt;
@@ -705,13 +777,10 @@ export class ThreeSceneManager {
       }
     }
 
-    // Hover raycast
     if (!this.drag3D.active && !this.camCtrl.isDragging && !this.camCtrl.isPanning) {
       this.raycaster.setFromCamera(this.pointerNDC, this.camera);
       const allBoxes: THREE.Mesh[] = [];
-      for (const r of this.liveMap.values()) {
-        allBoxes.push(...r.boxes);
-      }
+      for (const r of this.liveMap.values()) allBoxes.push(...r.boxes);
       const hits = this.raycaster.intersectObjects(allBoxes, false);
       const tooltip = document.getElementById('hoverTooltip');
       if (hits.length > 0 && typeof hits[0].object.userData.slotIdx === 'number') {
@@ -740,7 +809,6 @@ export class ThreeSceneManager {
 
     this.renderer.render(this.scene, this.camera);
 
-    // Project 3D HUD labels
     const w = this.containerEl.clientWidth;
     const h = this.containerEl.clientHeight;
     for (const item of this.hudElements) {
@@ -764,20 +832,36 @@ export class ThreeSceneManager {
     }
   }
 
-  private syncForkliftPayload(payload: PayloadVisual | null): void {
-    const key = payload ? `${payload.kind}:${payload.slot_idx}:${payload.box_count}` : '';
+  private syncForkliftPayload(payload: PayloadVisual | null, orientation: PalletOrientation): void {
+    const key = payload ? `${payload.kind}:${payload.slot_idx}:${payload.box_count}:${orientation}` : '';
     if (key === this.lastPayloadKey) return;
     this.lastPayloadKey = key;
     this.disposeGroup(this.forkliftPayloadSlot);
     if (!payload) return;
 
-    if (payload.kind === 'side_box') {
-      const box = this.createBoxMesh(payload.slot_idx);
-      box.rotation.y = Math.PI / 2;
-      box.position.y = FIXED.BOX_H / 200;
-      this.forkliftPayloadSlot.add(box);
+    const count = Math.max(1, payload.box_count);
+    if (payload.kind === 'delta_boxes') {
+      // Exact delta cartons stacked cleanly without pallet base
+      const g = new THREE.Group();
+      for (let b = 0; b < count; b++) {
+        const box = this.createBoxMesh(payload.slot_idx);
+        box.position.y = (b * FIXED.BOX_H + FIXED.BOX_H / 2) / 100;
+        g.add(box);
+      }
+      if (orientation === 'crosswise_90') g.rotation.y = Math.PI / 2;
+      this.forkliftPayloadSlot.add(g);
+    } else if (payload.kind === 'side_box') {
+      // Exact delta cartons carried sideways for Tenteli / Open side access
+      const g = new THREE.Group();
+      for (let b = 0; b < count; b++) {
+        const box = this.createBoxMesh(payload.slot_idx);
+        box.position.y = (b * FIXED.BOX_H + FIXED.BOX_H / 2) / 100;
+        g.add(box);
+      }
+      g.rotation.y = orientation === 'crosswise_90' ? 0 : Math.PI / 2;
+      this.forkliftPayloadSlot.add(g);
     } else {
-      const palletGroup = this.createPalletGroupOnly(payload.slot_idx, payload.box_count);
+      const palletGroup = this.createPalletGroupOnly(payload.slot_idx, count, orientation);
       this.forkliftPayloadSlot.add(palletGroup);
     }
   }
@@ -933,7 +1017,7 @@ export class ThreeSceneManager {
     const l = FIXED.BOX_L / 100;
     const w = FIXED.BOX_W / 100;
     const h = FIXED.BOX_H / 100;
-    const geo = new THREE.BoxGeometry(l - 0.014, h - 0.008, w - 0.014);
+    const geo = new THREE.BoxGeometry(l - 0.01, h - 0.008, w - 0.01);
     const topMat = new THREE.MeshStandardMaterial({ color: 0xb28656, roughness: 0.85 });
     const longMat = new THREE.MeshStandardMaterial({ map: this.texCartonLong, roughness: 0.8 });
     const shortMat = new THREE.MeshStandardMaterial({ map: this.texCartonShort, roughness: 0.8 });
@@ -959,7 +1043,11 @@ export class ThreeSceneManager {
     return g;
   }
 
-  private createPalletGroupOnly(slotIdx: number, boxCount: number): THREE.Group {
+  private createPalletGroupOnly(
+    slotIdx: number,
+    boxCount: number,
+    orientation: PalletOrientation,
+  ): THREE.Group {
     const group = new THREE.Group();
     group.add(this.createPalletBaseMesh());
     for (let b = 0; b < boxCount; b++) {
@@ -968,33 +1056,49 @@ export class ThreeSceneManager {
       group.add(bx);
     }
     group.add(this.createStrapsGroup(boxCount));
+    if (orientation === 'crosswise_90') {
+      group.rotation.y = Math.PI / 2;
+    }
     return group;
   }
 
-  private createPalletRecord(slotIdx: number, boxCount: number, x: number, z: number): PalletMeshRecord {
+  private createPalletRecord(
+    slotIdx: number,
+    boxCount: number,
+    x: number,
+    z: number,
+    orientation: PalletOrientation,
+  ): PalletMeshRecord {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
-    group.add(this.createPalletBaseMesh());
 
+    const inner = new THREE.Group();
+    inner.add(this.createPalletBaseMesh());
     const boxes: THREE.Mesh[] = [];
     for (let b = 0; b < boxCount; b++) {
       const bx = this.createBoxMesh(slotIdx);
       bx.position.y = this.getBoxY(b);
-      group.add(bx);
+      inner.add(bx);
       boxes.push(bx);
     }
-    group.add(this.createStrapsGroup(boxCount));
+    inner.add(this.createStrapsGroup(boxCount));
+    if (orientation === 'crosswise_90') {
+      inner.rotation.y = Math.PI / 2;
+    }
+    group.add(inner);
 
+    const pL = (orientation === 'crosswise_90' ? FIXED.PALLET_W : FIXED.PALLET_L) / 100;
+    const pW = (orientation === 'crosswise_90' ? FIXED.PALLET_L : FIXED.PALLET_W) / 100;
     const hFull = (FIXED.PALLET_H + Math.max(1, boxCount) * FIXED.BOX_H) / 100 + 0.04;
     const highlightFrame = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(FIXED.PALLET_L / 100 + 0.07, hFull, FIXED.PALLET_W / 100 + 0.07)),
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(pL + 0.05, hFull, pW + 0.05)),
       new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0 }),
     );
     highlightFrame.position.y = hFull / 2;
     group.add(highlightFrame);
 
     this.cargoGroup.add(group);
-    return { slotIdx, boxCount, group, boxes, highlightFrame };
+    return { slotIdx, boxCount, orientation, group, boxes, highlightFrame };
   }
 
   private createTractorBeam(x: number, z: number, height: number, colorHex: number): { group: THREE.Group; scanRing: THREE.Mesh } {
@@ -1049,7 +1153,7 @@ export class ThreeSceneManager {
         new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.8, depthWrite: false }),
       );
       const side = Math.random() > 0.5 ? 1 : -1;
-      p.position.set(x + (Math.random() - 0.5) * 2.2, y + 0.02, z + side * (0.42 + Math.random() * 0.08));
+      p.position.set(x + (Math.random() - 0.5) * 2.0, y + 0.02, z + side * (0.42 + Math.random() * 0.08));
       this.fxGroup.add(p);
       this.fxParticles.push({
         mesh: p,
@@ -1065,12 +1169,14 @@ export class ThreeSceneManager {
   private show3DDragPads(sourceIdx: number): void {
     this.disposeGroup(this.dragPadsGroup);
     this.drag3D.padMeshes = [];
+    const pL = (this.currentOrientation === 'crosswise_90' ? FIXED.PALLET_W : FIXED.PALLET_L) / 100;
+    const pW = (this.currentOrientation === 'crosswise_90' ? FIXED.PALLET_L : FIXED.PALLET_W) / 100;
     this.currentSlots.forEach((s, idx) => {
       if (idx === sourceIdx) return;
       const isOcc = (this.currentSlotCounts[idx] || 0) > 0;
       const col = isOcc ? 0xa855f7 : 0x10b981;
       const pad = new THREE.Mesh(
-        new THREE.PlaneGeometry(FIXED.PALLET_L / 100, FIXED.PALLET_W / 100),
+        new THREE.PlaneGeometry(pL, pW),
         new THREE.MeshBasicMaterial({
           color: col,
           transparent: true,
@@ -1230,7 +1336,7 @@ export class ThreeSceneManager {
         e.preventDefault();
         this.camCtrl.desiredSpherical.radius = Math.max(
           3.8,
-          Math.min(34, this.camCtrl.desiredSpherical.radius * (1 + e.deltaY * 0.001)),
+          Math.min(38, this.camCtrl.desiredSpherical.radius * (1 + e.deltaY * 0.001)),
         );
       },
       { passive: false },
@@ -1365,7 +1471,7 @@ export class ThreeSceneManager {
     ctx.fillStyle = isRight ? 'rgba(16, 185, 129, 0.08)' : 'rgba(56, 189, 248, 0.07)';
     ctx.fillRect(8, 8, 496, 184);
     ctx.fillStyle = isRight ? 'rgba(167, 243, 208, 0.85)' : 'rgba(186, 230, 253, 0.85)';
-    ctx.font = 'bold 42px sans-serif';
+    ctx.font = 'bold 40px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`#${num} ${label.toUpperCase()}`, 256, 100);

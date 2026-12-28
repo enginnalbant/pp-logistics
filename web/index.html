@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>PORT PILATES — Rust WASM 3D Konteyner &amp; Tenteli Akıllı Yükleme Simülatörü</title>
+  <title>PORT PILATES — Rust WASM 3D Konteyner &amp; Tır Akıllı Yükleme Simülatörü</title>
 </head>
 <body class="app-body">
   <!-- Mobile Top Header -->
@@ -30,49 +30,55 @@
     </div>
 
     <div class="sidebar-scroll">
-      <!-- 1. Araç Tipi & Erişim Modu -->
+      <!-- 1. Araç Şablonları, Erişim & Palet Yönü -->
       <section class="liquid-card card-section">
-        <label class="section-label">
-          <span class="dot dot-sky"></span>
-          1. Araç Tipi &amp; Erişim Modu
-        </label>
+        <div class="row-between">
+          <label class="section-label">
+            <span class="dot dot-sky"></span>
+            1. Araç &amp; Konteyner Şablonu
+          </label>
+          <span class="badge-emerald-xs">15 Araç</span>
+        </div>
 
-        <div class="grid-2" id="containerBtns">
-          <button data-cont="20dc" class="cont-btn active">
-            <div class="btn-strong">20' Standart (DC)</div>
-            <div class="btn-sub">590×235×239 • 4P</div>
-          </button>
-          <button data-cont="20hc" class="cont-btn">
-            <div class="btn-strong">20' High Cube</div>
-            <div class="btn-sub">590×235×270 • 4P</div>
-          </button>
-          <button data-cont="40dc" class="cont-btn">
-            <div class="btn-strong">40' Standart (DC)</div>
-            <div class="btn-sub">1203×235×239 • 10P</div>
-          </button>
-          <button data-cont="40hc" class="cont-btn">
-            <div class="btn-strong">40' High Cube</div>
-            <div class="btn-sub">1203×235×270 • 10P</div>
-          </button>
-          <button data-cont="tenteli" class="cont-btn cont-btn-wide">
-            <div>
-              <div class="btn-strong">🚛 Tenteli Tır (13.6m Dorse)</div>
-              <div class="btn-sub">1360×248×270 cm • Yandan &amp; Arkadan • 10P</div>
-            </div>
-            <span class="badge-emerald">91 m³</span>
-          </button>
+        <div class="cat-tabs" id="vehicleCatTabs">
+          <button data-cat="all" class="cat-tab active">Tümü (15)</button>
+          <button data-cat="container" class="cat-tab">Konteyner (7)</button>
+          <button data-cat="truck" class="cat-tab">Kamyon &amp; Tır (8)</button>
+        </div>
+
+        <div class="vehicle-list" id="containerBtns"></div>
+
+        <div class="divider-top">
+          <div class="sub-caption">Erişim Senaryosu (Blokaj Davranışı)</div>
+          <div class="grid-3">
+            <button id="accessClosedBtn" class="access-btn active-sky">
+              🔒 Kapalı
+              <div class="access-sub">Çıkar→Geri Tak</div>
+            </button>
+            <button id="accessTenteliBtn" class="access-btn">
+              🎪 Tenteli
+              <div class="access-sub">Perde→Yandan</div>
+            </button>
+            <button id="accessOpenBtn" class="access-btn">
+              🚚 Açık Kasa
+              <div class="access-sub">Serbest Yan</div>
+            </button>
+          </div>
         </div>
 
         <div class="divider-top">
-          <div class="sub-caption">Yükleme Erişim Senaryosu (Blokaj Davranışı)</div>
+          <div class="row-between" style="margin-bottom:6px">
+            <span class="sub-caption" style="margin:0">Palet Yönü (90° Çevirme)</span>
+            <span id="orientHint" class="mini-muted">Genişlik ≥ 240cm</span>
+          </div>
           <div class="grid-2">
-            <button id="accessClosedBtn" class="access-btn active-sky">
-              🔒 Kapalı Konteyner
-              <div class="access-sub">Çıkar → Yükle → Geri Tak</div>
+            <button id="orientLengthBtn" class="access-btn active-sky">
+              ↕ Boyuna
+              <div class="access-sub">240 × 90 cm</div>
             </button>
-            <button id="accessTenteliBtn" class="access-btn">
-              🎪 Tenteli (Yandan)
-              <div class="access-sub">Perde Aç → Yandan Yükle</div>
+            <button id="orientCrossBtn" class="access-btn">
+              ↔ Enine 90°
+              <div class="access-sub">90 × 240 cm</div>
             </button>
           </div>
         </div>
@@ -85,13 +91,13 @@
             <span class="dot dot-emerald"></span>
             2. Ürün Adedi &amp; Optimizasyon
           </label>
-          <span class="badge-emerald-xs">Arkadan Öne • Sağ→Sol</span>
+          <span class="badge-emerald-xs">Sağa Yaslı • 0 Boşluk</span>
         </div>
 
         <div class="stepper-row">
           <button id="btnMinus" class="stepper-btn stepper-minus">−</button>
           <div class="qty-wrap">
-            <input id="qtyInput" type="number" min="0" max="40" value="6" class="qty-input" />
+            <input id="qtyInput" type="number" min="0" max="64" value="6" class="qty-input" />
             <span class="qty-unit">ADET</span>
           </div>
           <button id="btnPlus" class="stepper-btn stepper-plus">+</button>
@@ -102,12 +108,12 @@
           <button data-qty="2" class="preset-chip">2</button>
           <button data-qty="3" class="preset-chip">3</button>
           <button data-qty="4" class="preset-chip">4</button>
-          <button data-qty="5" class="preset-chip">5</button>
           <button data-qty="6" class="preset-chip active">6</button>
           <button data-qty="8" class="preset-chip">8</button>
           <button data-qty="10" class="preset-chip">10</button>
           <button data-qty="12" class="preset-chip">12</button>
-          <button data-qty="16" class="preset-chip">16</button>
+          <button data-qty="20" class="preset-chip">20</button>
+          <button data-qty="30" class="preset-chip">30</button>
         </div>
 
         <div class="stack-sm">
@@ -137,7 +143,7 @@
         <div class="toggle-row divider-bottom">
           <div>
             <div class="toggle-title text-amber">🚜 Forklift Animasyonu</div>
-            <p id="engineModeSub" class="toggle-sub">Açık: Çarpışmasız 3D Forklift</p>
+            <p id="engineModeSub" class="toggle-sub">Açık: Birebir Adet Taşıyan 3D Forklift</p>
           </div>
           <button id="toggleForkliftBtn" role="switch" aria-checked="true" class="switch-track switch-amber">
             <div id="toggleForkliftThumb" class="switch-thumb thumb-on"></div>
@@ -192,8 +198,8 @@
     <div class="top-status-wrap">
       <div class="liquid-glass status-pill">
         <span id="statusDot" class="status-dot idle"></span>
-        <span id="statusText" class="status-text">Rust WASM Motoru Başlatılıyor...</span>
-        <span id="gpuBackendBadge" class="gpu-badge" title="Aktif 3D / 2D GPU Motoru">WASM • GPU</span>
+        <span id="statusText" class="status-text">Rust Motoru Başlatılıyor...</span>
+        <span id="gpuBackendBadge" class="gpu-badge" title="Aktif Rust / 3D / 2D Motoru">WASM • GPU</span>
       </div>
       <div id="manualBadgePill" class="liquid-glass manual-pill hidden">
         <span>✋ Manuel Düzen Aktif</span>
@@ -230,6 +236,7 @@
       </div>
 
       <div class="quick-pills">
+        <button id="quickReportBtn" class="liquid-glass quick-pill pill-gold">📊 Rapor Oluştur</button>
         <button id="quickDragPill" class="liquid-glass quick-pill pill-emerald">
           <span>✋ Manuel Taşıma: AÇIK</span>
         </button>
@@ -241,7 +248,7 @@
     </div>
   </main>
 
-  <!-- RIGHT SIDEBAR: TELEMETRY & PIXIJS 2D MAP -->
+  <!-- RIGHT SIDEBAR: PREMIUM TELEMETRY, PIXIJS 2D MAP & REPORT EXPORT -->
   <aside id="rightPanel" class="sidebar sidebar-right">
     <div class="sidebar-header right-header">
       <div>
@@ -249,13 +256,13 @@
           <span class="dot dot-emerald-glow"></span>
           Canlı Telemetri &amp; Ürün Özeti
         </h2>
-        <p class="brand-sub">Rust WASM + PixiJS 2D Radar</p>
+        <p id="rtVehicleSubtitle" class="brand-sub">20' Standart Konteyner • Sağa Yaslı 0 Boşluk</p>
       </div>
       <button id="closeRightBtn" class="close-drawer-btn" aria-label="Kapat">✕</button>
     </div>
 
     <div class="sidebar-scroll">
-      <!-- CARD 1: Hero Summary -->
+      <!-- CARD 1: Hero Summary & Clearance -->
       <section class="liquid-card card-section">
         <div class="row-between">
           <div class="row-gap-sm">
@@ -295,6 +302,22 @@
           </div>
         </div>
 
+        <!-- Kalan Boşluk Analizi (Referans rapordaki gibi) -->
+        <div class="liquid-tile clearance-strip">
+          <div class="clearance-cell">
+            <span class="cl-lbl">Ön/Arka</span>
+            <strong id="clFrontBack" class="cl-val">110 cm</strong>
+          </div>
+          <div class="clearance-cell">
+            <span class="cl-lbl">Sol Yan</span>
+            <strong id="clSide" class="cl-val text-sky">55 cm</strong>
+          </div>
+          <div class="clearance-cell">
+            <span class="cl-lbl">Tavan</span>
+            <strong id="clRoof" class="cl-val text-emerald">74 cm</strong>
+          </div>
+        </div>
+
         <div class="grid-2 divider-top weight-grid">
           <div class="weight-box">
             <span class="weight-label">1 Ekipman</span>
@@ -314,7 +337,7 @@
 
         <div class="stack-xs">
           <div class="row-between text-xs-muted">
-            <span>Palet İstif Dağılımı (50×240×90 cm)</span>
+            <span id="rtOrientSummary">Palet: 240×90 cm (Boyuna)</span>
             <span id="rtStackSummary" class="text-sky font-bold">3 + 3</span>
           </div>
           <div id="stackDistBar" class="stack-dist-bar"></div>
@@ -388,13 +411,13 @@
         <div class="liquid-tile map2d-box">
           <div class="row-between map2d-header">
             <span>▲ ARKA DUVAR</span>
-            <span class="text-sky">✋ Sürükle-Bırak (PixiJS)</span>
+            <span class="text-sky">✋ Sürükle-Bırak (0 Boşluk)</span>
             <span>▼ KAPI</span>
           </div>
           <div class="row-between map2d-lanes">
-            <span>SOL HAT</span>
-            <span>ORTA KANAL</span>
-            <span class="text-emerald">SAĞ HAT</span>
+            <span>SOL BOŞLUK</span>
+            <span>BİTİŞİK PALETLER</span>
+            <span class="text-emerald">SAĞ DUVAR</span>
           </div>
           <div id="pixiMapHost" class="pixi-map-host"></div>
         </div>
@@ -409,17 +432,38 @@
         <div id="palletList" class="pallet-list"></div>
       </section>
 
-      <!-- CARD 4: Smart Advisory -->
+      <!-- CARD 4: Smart Advisory & Downloadable Interactive Reports -->
       <section class="liquid-card card-section card-sky-border">
         <div class="row-between">
-          <span class="section-label-sky">Akıllı Lojistik Asistanı</span>
+          <span class="section-label-sky">Rapor Çıktısı &amp; Lojistik Asistanı</span>
           <span id="rtEngineBadge" class="badge-amber">🚜 Forklift</span>
         </div>
         <div id="smartAdvisoryList" class="advisory-list"></div>
-        <button id="btnCopyPlan" class="btn-copy">📋 Yükleme Planını Kopyala</button>
+
+        <div class="stack-sm">
+          <button id="btnPreviewReport" class="btn-report-gold">📊 İnteraktif Raporu Önizle &amp; Yazdır</button>
+          <div class="grid-2">
+            <button id="btnDownloadReportHtml" class="btn-report-sub">⬇️ Rapor İndir (.html)</button>
+            <button id="btnDownloadSnapshotPng" class="btn-report-sub">🖼️ 3D Görsel (.png)</button>
+          </div>
+          <button id="btnCopyPlan" class="btn-copy">📋 Yükleme Planını Kopyala</button>
+        </div>
       </section>
     </div>
   </aside>
+
+  <!-- INTERACTIVE REPORT PREVIEW MODAL -->
+  <div id="reportModal" class="report-modal hidden">
+    <div class="report-modal-bar liquid-glass">
+      <div class="report-modal-title">📊 PORT PILATES — İnteraktif Yükleme Raporu Önizleme</div>
+      <div class="report-modal-actions">
+        <button id="modalDownloadHtmlBtn" class="modal-btn modal-btn-gold">⬇️ İnteraktif HTML İndir</button>
+        <button id="modalPrintBtn" class="modal-btn modal-btn-sky">🖨️ PDF / Yazdır</button>
+        <button id="modalCloseBtn" class="modal-btn">✕ Kapat</button>
+      </div>
+    </div>
+    <iframe id="reportPreviewFrame" class="report-iframe" title="İnteraktif Yükleme Raporu"></iframe>
+  </div>
 
   <script type="module" src="/src/main.ts"></script>
 </body>

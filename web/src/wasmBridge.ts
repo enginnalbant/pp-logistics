@@ -11,6 +11,7 @@ interface SimExports {
   sim_get_metrics: () => number;
   sim_get_snapshot: () => number;
   sim_get_plan_text: () => number;
+  sim_get_catalog: () => number;
   sim_dispatch: (len: number) => number;
 }
 
@@ -69,6 +70,11 @@ export class WasmSimEngine {
     return this.readOutString(ptr);
   }
 
+  public get_catalog(): import('./types').ContainerSpec[] {
+    const ptr = this.exports.sim_get_catalog();
+    return JSON.parse(this.readOutString(ptr)) as import('./types').ContainerSpec[];
+  }
+
   public apply_quantity_change(qty: number, incremental: boolean): void {
     this.dispatch({ cmd: 'apply_quantity_change', qty, incremental });
   }
@@ -87,6 +93,10 @@ export class WasmSimEngine {
 
   public set_access_mode(mode: string): void {
     this.dispatch({ cmd: 'set_access_mode', mode });
+  }
+
+  public set_orientation(orientation: string): void {
+    this.dispatch({ cmd: 'set_orientation', orientation });
   }
 
   public set_200cm_mode(enabled: boolean): void {

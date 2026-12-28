@@ -102,12 +102,13 @@ export class PixiMap2D {
     this.isBusy = isBusy;
     if (!this.app || !this.hostEl) return;
 
-    const nx = metrics.container.nx;
+    const nx = metrics.nx;
+    const ny = metrics.ny;
     const width = Math.max(260, this.hostEl.clientWidth || 320);
-    const pad = 10;
-    const gapY = 7;
-    const channelW = 14;
-    const tileH = nx <= 2 ? 64 : 40;
+    const pad = 8;
+    const innerW = width - pad * 2;
+    const tileH = nx <= 2 ? 62 : nx <= 5 ? 38 : 24;
+    const gapY = nx <= 5 ? 3 : 2;
     const height = pad * 2 + nx * tileH + (nx - 1) * gapY;
 
     if (this.app.renderer.width !== width || this.app.renderer.height !== height) {
@@ -119,113 +120,121 @@ export class PixiMap2D {
     this.overlayLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.slotRects = [];
 
-    const tileW = (width - pad * 2 - channelW) / 2;
+    // True proportional right-aligned zero-gap layout!
+    // Visual LEFT = +Z (left wall, where leftover side clearance sits)
+    // Visual RIGHT = -Z (right wall, where pallets are flushed with 0 gap!)
+    const totalWcm = metrics.container.width_cm;
+    const palletWpx = Math.max(36, (metrics.pallet_w_cm / totalWcm) * innerW);
+    const usedWpx = palletWpx * ny;
+    const leftGapPx = Math.max(0, innerW - usedWpx);
 
-    // Center dunnage channel stripe
-    const chGfx = new PIXI.Graphics();
-    const chX = pad + tileW + 3;
-    chGfx.roundRect(chX, pad, channelW - 6, height - pad * 2, 4);
-    if (metrics.show_dunnage && metrics.occupied.length > 0) {
-      chGfx.fill({ color: 0xf59e0b, alpha: 0.45 });
-      chGfx.stroke({ width: 1, color: 0xfbbf24, alpha: 0.85 });
-    } else {
-      chGfx.fill({ color: 0x1e293b, alpha: 0.45 });
+    // Draw left clearance / dunnage zone if visible
+    if (leftGapPx > 6) {
+      const gapGfx = new PIXI.Graphics();
+      gapGfx.roundRect(pad, pad, leftGapPx - 2, height - pad * 2, 6);
+      if (metrics.show_dunnage && metrics.occupied.length > 0) {
+        gapGfx.fill({ color: 0xf59e0b, alpha: 0.28 });
+        gapGfx.stroke({ width: 1, color: 0xfbbf24, alpha: 0.75 });
+      } else {
+        gapGfx.fill({ color: 0x0f172a, alpha: 0.4 });
+        gapGfx.stroke({ width: 1, color: 0x1e293b, alpha: 0.7 });
+      }
+      this.overlayLayer.addChild(gapGfx);
     }
-    this.overlayLayer.addChild(chGfx);
 
-    // Rows: top = row 0 (ARKA), bottom = row nx-1 (KAPI)
-    // Visual left column = col 1 (SOL), visual right column = col 0 (SAĞ)
     for (let r = 0; r < nx; r++) {
       const y = pad + r * (tileH + gapY);
-      const visualCols: Array<{ col: number; x: number }> = [
-        { col: 1, x: pad },
-        { col: 0, x: pad + tileW + channelW },
-      ];
-
-      for (const vc of visualCols) {
-        const slotIdx = r * 2 + vc.col;
+      // Right-to-left: col 0 is rightmost (flushed to right edge), col 1 is directly left of col 0 (zero gap!)
+      for (let c = 0; c < ny; c++) {
+        const slotIdx = r * ny + c;
         const slot = metrics.slots[slotIdx];
+        if (!slot) continue;
         const cnt = metrics.slot_contents[slotIdx] || 0;
         const isSel = metrics.selected_slot_idx === slotIdx;
         const isDropTarget = this.dragFromIdx !== null && this.dragHoverIdx === slotIdx && this.dragFromIdx !== slotIdx;
 
+        // col 0 is at the right wall; col 1 sits immediately to its left with 0 gap
+        const x = pad + leftGapPx + (ny - 1 - c) * palletWpx;
+        const w = palletWpx - 1;
+
         this.slotRects.push({
           slotIdx,
-          x: vc.x,
+          x,
           y,
-          w: tileW,
+          w,
           h: tileH,
           boxCount: cnt,
           label: slot.label,
         });
 
         const tile = new PIXI.Container();
-        tile.position.set(vc.x, y);
+        tile.position.set(x, y);
         tile.eventMode = 'static';
         tile.cursor = cnt > 0 ? 'grab' : 'pointer';
 
         const bg = new PIXI.Graphics();
-        bg.roundRect(0, 0, tileW, tileH, 10);
+        bg.roundRect(0, 0, w, tileH, nx > 6 ? 5 : 8);
 
         if (isDropTarget) {
-          bg.fill({ color: 0x38bdf8, alpha: 0.34 });
+          bg.fill({ color: 0x38bdf8, alpha: 0.36 });
           bg.stroke({ width: 2, color: 0x38bdf8, alpha: 1 });
         } else if (cnt > 0) {
           if (isSel) {
-            bg.fill({ color: 0x0ea5e9, alpha: 0.34 });
+            bg.fill({ color: 0x0ea5e9, alpha: 0.35 });
             bg.stroke({ width: 2, color: 0xfcd34d, alpha: 1 });
-          } else if (vc.col === 0) {
-            bg.fill({ color: 0x10b981, alpha: 0.22 });
-            bg.stroke({ width: 1.2, color: 0x34d399, alpha: 0.65 });
+          } else if (c === 0) {
+            bg.fill({ color: 0x10b981, alpha: 0.24 });
+            bg.stroke({ width: 1.2, color: 0x34d399, alpha: 0.7 });
           } else {
-            bg.fill({ color: 0x0ea5e9, alpha: 0.22 });
-            bg.stroke({ width: 1.2, color: 0x38bdf8, alpha: 0.65 });
+            bg.fill({ color: 0x0ea5e9, alpha: 0.24 });
+            bg.stroke({ width: 1.2, color: 0x38bdf8, alpha: 0.7 });
           }
         } else {
           bg.fill({ color: 0x0f172a, alpha: 0.65 });
-          bg.stroke({ width: 1, color: 0x334155, alpha: 0.55 });
+          bg.stroke({ width: 1, color: 0x334155, alpha: 0.5 });
         }
         tile.addChild(bg);
 
-        // Mini stack indicator bars inside occupied tiles
-        if (cnt > 0) {
-          const bars = new PIXI.Graphics();
-          const barW = 4;
-          const barGap = 2;
-          const totalBarsH = cnt * 5 + (cnt - 1) * barGap;
-          const startY = (tileH - totalBarsH) / 2;
-          for (let b = 0; b < cnt; b++) {
-            bars.roundRect(8, startY + b * (5 + barGap), barW, 5, 1.5);
-          }
-          bars.fill({ color: 0xc69b6c, alpha: 0.95 });
-          tile.addChild(bars);
+        if (nx <= 6) {
+          const topLabel = new PIXI.Text({
+            text: `#${slotIdx + 1} ${slot.label}`,
+            style: {
+              fontFamily: 'Inter, system-ui, sans-serif',
+              fontSize: nx <= 2 ? 9 : 8,
+              fontWeight: '700',
+              fill: cnt > 0 ? 0xcbd5e1 : 0x64748b,
+            },
+          });
+          topLabel.anchor.set(0.5, 0.5);
+          topLabel.position.set(w / 2, tileH * 0.33);
+          tile.addChild(topLabel);
+
+          const mainLabel = new PIXI.Text({
+            text: cnt > 0 ? `${cnt} Ekipman` : 'Boş',
+            style: {
+              fontFamily: 'Inter, system-ui, sans-serif',
+              fontSize: nx <= 2 ? 11.5 : 10,
+              fontWeight: '800',
+              fill: cnt > 0 ? 0xffffff : 0x475569,
+            },
+          });
+          mainLabel.anchor.set(0.5, 0.5);
+          mainLabel.position.set(w / 2, tileH * 0.68);
+          tile.addChild(mainLabel);
+        } else {
+          const compactLabel = new PIXI.Text({
+            text: cnt > 0 ? `#${slotIdx + 1} ${slot.label} • ${cnt}x` : `#${slotIdx + 1} Boş`,
+            style: {
+              fontFamily: 'Inter, system-ui, sans-serif',
+              fontSize: 8.5,
+              fontWeight: '700',
+              fill: cnt > 0 ? 0xffffff : 0x64748b,
+            },
+          });
+          compactLabel.anchor.set(0.5, 0.5);
+          compactLabel.position.set(w / 2, tileH / 2);
+          tile.addChild(compactLabel);
         }
-
-        const topLabel = new PIXI.Text({
-          text: `#${slotIdx + 1} ${slot.label}`,
-          style: {
-            fontFamily: 'Inter, system-ui, sans-serif',
-            fontSize: nx <= 2 ? 9.5 : 8.5,
-            fontWeight: '700',
-            fill: cnt > 0 ? 0xcbd5e1 : 0x64748b,
-          },
-        });
-        topLabel.anchor.set(0.5, 0.5);
-        topLabel.position.set(tileW / 2 + 4, tileH * 0.34);
-        tile.addChild(topLabel);
-
-        const mainLabel = new PIXI.Text({
-          text: cnt > 0 ? `${cnt} Ekipman` : 'Boş',
-          style: {
-            fontFamily: 'Inter, system-ui, sans-serif',
-            fontSize: nx <= 2 ? 12 : 10.5,
-            fontWeight: '800',
-            fill: cnt > 0 ? 0xffffff : 0x475569,
-          },
-        });
-        mainLabel.anchor.set(0.5, 0.5);
-        mainLabel.position.set(tileW / 2 + 4, tileH * 0.68);
-        tile.addChild(mainLabel);
 
         tile.on('pointerdown', (e) => {
           this.dragStartPos = { x: e.global.x, y: e.global.y };
@@ -245,17 +254,17 @@ export class PixiMap2D {
 
     // Update CoG Radar Dot
     if (metrics.occupied.length > 0) {
-      const pctY = Math.max(0.08, Math.min(0.92, (metrics.cog.x * 100 + metrics.container.length_cm / 2) / metrics.container.length_cm));
-      const pctX = Math.max(0.08, Math.min(0.92, 1 - (metrics.cog.z * 100 + metrics.container.width_cm / 2) / metrics.container.width_cm));
-      const cx = pctX * width;
-      const cy = pctY * height;
+      const pctY = Math.max(0.06, Math.min(0.94, (metrics.cog.x * 100 + metrics.container.length_cm / 2) / metrics.container.length_cm));
+      const pctX = Math.max(0.06, Math.min(0.94, 1 - (metrics.cog.z * 100 + metrics.container.width_cm / 2) / metrics.container.width_cm));
+      const cx = pad + pctX * innerW;
+      const cy = pad + pctY * (height - pad * 2);
 
       this.cogPulseRing.clear();
-      this.cogPulseRing.circle(0, 0, 10);
+      this.cogPulseRing.circle(0, 0, 9);
       this.cogPulseRing.stroke({ width: 1.5, color: 0xf43f5e, alpha: 0.75 });
 
       this.cogCore.clear();
-      this.cogCore.circle(0, 0, 5.5);
+      this.cogCore.circle(0, 0, 5);
       this.cogCore.fill({ color: 0xf43f5e });
       this.cogCore.stroke({ width: 2, color: 0xffffff });
 
@@ -269,12 +278,9 @@ export class PixiMap2D {
   private handlePointerMove(gx: number, gy: number): void {
     if (this.dragFromIdx === null) return;
     const dist = Math.hypot(gx - this.dragStartPos.x, gy - this.dragStartPos.y);
-    if (dist > 6) {
-      this.dragMoved = true;
-    }
+    if (dist > 6) this.dragMoved = true;
     if (!this.dragMoved) return;
 
-    // Draw ghost pill
     this.ghostContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
     const src = this.slotRects.find((s) => s.slotIdx === this.dragFromIdx);
     if (src) {
@@ -293,7 +299,6 @@ export class PixiMap2D {
       this.ghostContainer.addChild(wrap);
     }
 
-    // Hit test target slot
     let hitIdx: number | null = null;
     for (const r of this.slotRects) {
       if (gx >= r.x && gx <= r.x + r.w && gy >= r.y && gy <= r.y + r.h) {
@@ -303,9 +308,7 @@ export class PixiMap2D {
     }
     if (hitIdx !== this.dragHoverIdx) {
       this.dragHoverIdx = hitIdx;
-      if (this.currentMetrics) {
-        this.sync(this.currentMetrics, this.isBusy);
-      }
+      if (this.currentMetrics) this.sync(this.currentMetrics, this.isBusy);
     }
   }
 

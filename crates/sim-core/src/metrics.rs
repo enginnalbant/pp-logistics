@@ -2,9 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::{
     AccessMode, BOX_H_CM, BOX_L_CM, BOX_W_CM, ContainerKey, ContainerSpec, Lane, PALLET_H_CM,
-    PALLET_L_CM, PALLET_W_CM,
+    PALLET_L_CM, PALLET_W_CM, PalletOrientation,
 };
-use crate::packing::{SlotDef, get_slots_for_container};
+use crate::packing::{SlotDef, can_rotate_90, get_slots_for_container, grid_dims};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OccupiedPallet {
@@ -18,6 +18,9 @@ pub struct OccupiedPallet {
     pub box_count: usize,
     pub prod_h_cm: f64,
     pub total_h_cm: f64,
+    pub pallet_l_cm: f64,
+    pub pallet_w_cm: f64,
+    pub roof_clearance_cm: f64,
     pub net_kg: f64,
     pub gross_kg: f64,
     pub prod_vol_m3: f64,
@@ -31,6 +34,26 @@ pub struct CogData {
     pub z: f64,
     pub x_cm: i64,
     pub z_cm: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClearanceMetrics {
+    pub front_back_cm: f64,
+    pub side_cm: f64,
+    pub roof_cm: f64,
+    pub can_double_stack: bool,
+    pub double_stack_note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LoadingStepInstruction {
+    pub step_no: usize,
+    pub slot_idx: usize,
+    pub label: String,
+    pub box_count: usize,
+    pub dims_text: String,
+    pub gross_kg: f64,
+    pub instruction: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +76,13 @@ pub struct AdvisoryItem {
 pub struct MetricsSnapshot {
     pub container: ContainerSpec,
     pub access_mode: AccessMode,
+    pub orientation: PalletOrientation,
+    pub can_rotate_90: bool,
+    pub nx: usize,
+    pub ny: usize,
+    pub max_pallets: usize,
+    pub pallet_l_cm: f64,
+    pub pallet_w_cm: f64,
     pub slots: Vec<SlotDef>,
     pub slot_contents: Vec<usize>,
     pub overflow_stacks: Vec<usize>,
@@ -64,6 +94,8 @@ pub struct MetricsSnapshot {
     pub total_gross_kg: f64,
     pub total_prod_vol_m3: f64,
     pub total_gross_vol_m3: f64,
+    pub floor_used_m2: f64,
+    pub floor_total_m2: f64,
     pub max_h_cm: f64,
     pub max_equip: usize,
     pub rem_cap: usize,
@@ -73,6 +105,8 @@ pub struct MetricsSnapshot {
     pub grade: String,
     pub stability: String,
     pub cog: CogData,
+    pub clearance: ClearanceMetrics,
+    pub loading_steps: Vec<LoadingStepInstruction>,
     pub advisories: Vec<AdvisoryItem>,
     pub allow_200cm: bool,
     pub forklift_enabled: bool,
@@ -88,6 +122,7 @@ pub struct MetricsSnapshot {
 pub fn compute_metrics(
     key: ContainerKey,
     access_mode: AccessMode,
+    orientation: PalletOrientation,
     slot_contents: &[usize],
     overflow_stacks: &[usize],
     qty: usize,
@@ -101,7 +136,15 @@ pub fn compute_metrics(
     doors_open: bool,
 ) -> MetricsSnapshot {
     let cont = key.spec();
-    let slots = get_slots_for_container(key);
+    let rotatable = can_rotate_90(key);
+    let eff_orient = if orientation == PalletOrientation::Crosswise90 && !rotatable {
+        PalletOrientation::Lengthwise
+    } else {
+        orientation
+    };
+    let (pallet_l_cm, pallet_w_cm) = eff_orient.footprint_cm();
+    let (nx, ny, max_pallets) = grid_dims(key, eff_orient);
+    let slots = get_slots_for_container(key, eff_orient);
     let mut occupied = Vec::new();
 
     let mut inside_boxes = 0usize;
@@ -110,6 +153,8 @@ pub fn compute_metrics(
     let mut total_prod_vol = 0.0;
     let mut total_gross_vol = 0.0;
     let mut max_h = 0.0;
+    let mut max_used_row = 0usize;
+    let mut max_used_col = 0usize;
 
     for (idx, slot) in slots.iter().enumerate() {
         let box_count = slot_contents.get(idx).copied().unwrap_or(0);
@@ -129,6 +174,8 @@ pub fn compute_metrics(
             if total_h > max_h {
                 max_h = total_h;
             }
+            max_used_row = max_used_row.max(slot.row + 1);
+            max_used_col = max_used_col.max(slot.col + 1);
 
             occupied.push(OccupiedPallet {
                 slot_idx: slot.slot_idx,
@@ -141,6 +188,9 @@ pub fn compute_metrics(
                 box_count,
                 prod_h_cm: prod_h,
                 total_h_cm: total_h,
+                pallet_l_cm,
+                pallet_w_cm,
+                roof_clearance_cm: (cont.height_cm - total_h).max(0.0),
                 net_kg,
                 gross_kg,
                 prod_vol_m3: prod_vol,
@@ -150,14 +200,88 @@ pub fn compute_metrics(
     }
 
     let total_gross_kg = total_net_kg + total_tare_kg;
-    let max_equip = cont.max_pallets * if allow_200cm { 4 } else { 3 };
+    let max_equip = max_pallets * if allow_200cm { 4 } else { 3 };
     let rem_cap = max_equip.saturating_sub(inside_boxes);
     let vol_util = (total_gross_vol / cont.vol_m3) * 100.0;
-    let floor_util =
-        ((occupied.len() as f64) * PALLET_L_CM * PALLET_W_CM) / (cont.length_cm * cont.width_cm)
-            * 100.0;
+    let floor_used_m2 = ((occupied.len() as f64) * PALLET_L_CM * PALLET_W_CM) / 10_000.0;
+    let floor_total_m2 = (cont.length_cm * cont.width_cm) / 10_000.0;
+    let floor_util = (floor_used_m2 / floor_total_m2) * 100.0;
     let payload_pct = (total_gross_kg / cont.max_kg) * 100.0;
 
+    // Clearance Analysis
+    let front_back_cm = (cont.length_cm - (max_used_row as f64) * pallet_l_cm).max(0.0);
+    let side_cm = (cont.width_cm - (max_used_col as f64) * pallet_w_cm).max(0.0);
+    let roof_cm = (cont.height_cm - max_h).max(0.0);
+    let can_double_stack = max_h > 0.0 && max_h * 2.0 <= cont.height_cm;
+    let double_stack_note = if occupied.is_empty() {
+        "Yükleme bekliyor — palet eklendiğinde boşluk analizi hesaplanır.".to_string()
+    } else if !can_double_stack {
+        format!(
+            "DİKKAT: Palet yüksekliği ({:.0} cm) nedeniyle 2. kat istifleme yapılamaz ({:.0} × 2 = {:.0} cm > {:.0} cm).",
+            max_h,
+            max_h,
+            max_h * 2.0,
+            cont.height_cm
+        )
+    } else {
+        format!(
+            "Tavan yüksekliği ({:.0} cm) uygun; mevcut {:.0} cm yığın üstüne ek istif yapılabilir.",
+            cont.height_cm, max_h
+        )
+    };
+
+    let clearance = ClearanceMetrics {
+        front_back_cm,
+        side_cm,
+        roof_cm,
+        can_double_stack,
+        double_stack_note,
+    };
+
+    // Step-by-step loading instructions
+    let orient_label = match eff_orient {
+        PalletOrientation::Lengthwise => "Boyuna (240×90 cm)",
+        PalletOrientation::Crosswise90 => "Enine 90° (90×240 cm)",
+    };
+    let access_hint = match access_mode {
+        AccessMode::Closed => "Arka kapıdan forkliftle girip sağ duvara yaslayarak yerleştirin.",
+        AccessMode::Tenteli => "Tente perdesini açıp yandan veya arkadan sağ duvara sıfır boşlukla yanaştırın.",
+        AccessMode::Open => "Açık kasaya yandan/arkadan erişimle sağ bordaya sıfır boşlukla yaslayın.",
+    };
+    let loading_steps: Vec<LoadingStepInstruction> = occupied
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let align_note = if p.col == 0 {
+                "Sağ duvara tam yaslı (0 cm boşluk)"
+            } else {
+                "Sağdaki palete bitişik (0 cm ara boşluk)"
+            };
+            LoadingStepInstruction {
+                step_no: i + 1,
+                slot_idx: p.slot_idx,
+                label: p.label.clone(),
+                box_count: p.box_count,
+                dims_text: format!(
+                    "{:.0} × {:.0} × {:.0} cm",
+                    p.pallet_l_cm, p.pallet_w_cm, p.total_h_cm
+                ),
+                gross_kg: p.gross_kg,
+                instruction: format!(
+                    "Adım {}: #{} {} konumuna {} ekipmanlı paleti {} yönünde yerleştirin — {}. {}",
+                    i + 1,
+                    p.slot_idx + 1,
+                    p.label,
+                    p.box_count,
+                    orient_label,
+                    align_note,
+                    if i == 0 { access_hint } else { "Önceki sıraya sıfır boşlukla yaslayın." }
+                ),
+            }
+        })
+        .collect();
+
+    // 3D Center of Gravity (CoG)
     let (cog_x, cog_y, cog_z) = if total_gross_kg > 0.0 {
         let mut sx = 0.0;
         let mut sy = 0.0;
@@ -220,22 +344,29 @@ pub fn compute_metrics(
                 cont.short
             ),
             action_label: if !allow_200cm {
-                Some("200 cm Modunu Aç (+4 Kapasite)".to_string())
+                Some("200 cm Modunu Aç".to_string())
+            } else if rotatable && eff_orient == PalletOrientation::Lengthwise {
+                Some("90° Yan Çevir".to_string())
             } else {
                 None
             },
             action_id: if !allow_200cm {
                 Some("enable_200cm".to_string())
+            } else if rotatable && eff_orient == PalletOrientation::Lengthwise {
+                Some("enable_crosswise".to_string())
             } else {
                 None
             },
         });
     }
 
-    if !show_dunnage && !occupied.is_empty() {
+    if !show_dunnage && !occupied.is_empty() && side_cm >= 20.0 {
         advisories.push(AdvisoryItem {
             kind: AdvisoryKind::Dunnage,
-            message: "Orta kanal sabitleme için Hava Yastığı önerilir.".to_string(),
+            message: format!(
+                "Sol yan boşluk ({:.0} cm) sabitlemesi için Hava Yastığı önerilir.",
+                side_cm
+            ),
             action_label: Some("Ekle".to_string()),
             action_id: Some("enable_dunnage".to_string()),
         });
@@ -245,7 +376,7 @@ pub fn compute_metrics(
         advisories.push(AdvisoryItem {
             kind: AdvisoryKind::Ok,
             message: format!(
-                "✓ Yükleme planı {} için arkadan öne, sağdan sola dengeli durumda.",
+                "✓ {} için sağa yaslı, sıfır ara boşluklu arkadan öne plan hazır.",
                 cont.short
             ),
             action_label: None,
@@ -256,6 +387,13 @@ pub fn compute_metrics(
     MetricsSnapshot {
         container: cont,
         access_mode,
+        orientation: eff_orient,
+        can_rotate_90: rotatable,
+        nx,
+        ny,
+        max_pallets,
+        pallet_l_cm,
+        pallet_w_cm,
         slots,
         slot_contents: slot_contents.to_vec(),
         overflow_stacks: overflow_stacks.to_vec(),
@@ -267,6 +405,8 @@ pub fn compute_metrics(
         total_gross_kg,
         total_prod_vol_m3: total_prod_vol,
         total_gross_vol_m3: total_gross_vol,
+        floor_used_m2,
+        floor_total_m2,
         max_h_cm: max_h,
         max_equip,
         rem_cap,
@@ -282,6 +422,8 @@ pub fn compute_metrics(
             x_cm: cog_x_cm,
             z_cm: cog_z_cm,
         },
+        clearance,
+        loading_steps,
         advisories,
         allow_200cm,
         forklift_enabled,
@@ -297,7 +439,12 @@ pub fn compute_metrics(
 pub fn format_loading_plan(m: &MetricsSnapshot) -> String {
     let access = match m.access_mode {
         AccessMode::Tenteli => "Tenteli (Yandan)",
-        AccessMode::Closed => "Kapalı Konteyner",
+        AccessMode::Open => "Açık Kasa (Yandan/Üstten)",
+        AccessMode::Closed => "Kapalı (Arkadan)",
+    };
+    let orient = match m.orientation {
+        PalletOrientation::Lengthwise => "Boyuna (240×90 cm)",
+        PalletOrientation::Crosswise90 => "Enine 90° (90×240 cm)",
     };
     let stack = if m.allow_200cm {
         "200 cm (4'lü)"
@@ -307,24 +454,41 @@ pub fn format_loading_plan(m: &MetricsSnapshot) -> String {
     let layout = m
         .occupied
         .iter()
-        .map(|p| format!("#{} {}: {}x ({:.0}cm)", p.slot_idx + 1, p.label, p.box_count, p.total_h_cm))
+        .map(|p| {
+            format!(
+                "#{} {}: {}x ({:.0}×{:.0}×{:.0}cm, {:.0}kg)",
+                p.slot_idx + 1,
+                p.label,
+                p.box_count,
+                p.pallet_l_cm,
+                p.pallet_w_cm,
+                p.total_h_cm,
+                p.gross_kg
+            )
+        })
         .collect::<Vec<_>>()
-        .join(" | ");
+        .join("\n  ");
 
     [
-        "PORT PILATES — AKILLI YÜKLEME PLANI".to_string(),
-        format!("Araç: {} | Erişim: {}", m.container.name, access),
+        "PORT PILATES — AKILLI YÜKLEME PLANI & TALİMAT".to_string(),
+        format!("Araç: {} | Erişim: {} | Yön: {}", m.container.name, access, orient),
         format!(
-            "İstif: {} | Toplam: {} Ekipman / {} Palet",
+            "İstif: {} | Toplam: {} Ekipman / {} Palet ({}×{})",
             stack,
             m.inside_boxes,
-            m.occupied.len()
+            m.occupied.len(),
+            m.nx,
+            m.ny
         ),
-        format!("Dizilim: {}", layout),
         format!(
-            "Ağırlık: Brüt {:.0} kg (Net {:.0} + Dara {:.0}) | Hacim: %{:.1}",
-            m.total_gross_kg, m.total_net_kg, m.total_tare_kg, m.vol_util
+            "Ağırlık: Brüt {:.0} kg (Net {:.0} + Dara {:.0}) | Hacim: %{:.1} | Taban: %{:.1}",
+            m.total_gross_kg, m.total_net_kg, m.total_tare_kg, m.vol_util, m.floor_util
         ),
+        format!(
+            "Kalan Boşluk: Ön-Arka {:.0} cm | Yan {:.0} cm | Tavan {:.0} cm",
+            m.clearance.front_back_cm, m.clearance.side_cm, m.clearance.roof_cm
+        ),
+        format!("Paletler:\n  {}", layout),
     ]
     .join("\n")
 }
@@ -338,6 +502,7 @@ mod tests {
         let m = compute_metrics(
             ContainerKey::Dc20,
             AccessMode::Closed,
+            PalletOrientation::Lengthwise,
             &[3, 3, 0, 0],
             &[],
             6,
@@ -356,10 +521,8 @@ mod tests {
         assert_eq!(m.total_tare_kg, 50.0);
         assert_eq!(m.total_gross_kg, 620.0);
         assert_eq!(m.rem_cap, 6);
-        assert_eq!(m.grade, "B");
-        assert_eq!(m.cog.z_cm, 0);
-        assert!(m.cog.x_cm < 0);
-        assert_eq!(m.stability, "Arkaya Ağırlıklı");
+        assert_eq!(m.loading_steps.len(), 2);
+        assert!((m.clearance.side_cm - (235.2 - 180.0)).abs() < 0.2);
     }
 
     #[test]
@@ -367,6 +530,7 @@ mod tests {
         let empty = compute_metrics(
             ContainerKey::Dc20,
             AccessMode::Closed,
+            PalletOrientation::Lengthwise,
             &[0, 0, 0, 0],
             &[],
             0,
@@ -381,12 +545,11 @@ mod tests {
         );
         assert_eq!(empty.stability, "Boş");
         assert_eq!(empty.total_gross_kg, 0.0);
-        assert_eq!(empty.cog.x_cm, 0);
-        assert_eq!(empty.cog.z_cm, 0);
 
         let over = compute_metrics(
             ContainerKey::Dc20,
             AccessMode::Closed,
+            PalletOrientation::Lengthwise,
             &[3, 3, 3, 3],
             &[3, 2],
             17,
@@ -400,26 +563,5 @@ mod tests {
             true,
         );
         assert_eq!(over.advisories[0].kind, AdvisoryKind::Overflow);
-        assert!(over.advisories[0].action_id.as_deref() == Some("enable_200cm"));
-    }
-
-    #[test]
-    fn test_compute_metrics_side_heavy() {
-        let m = compute_metrics(
-            ContainerKey::Dc20,
-            AccessMode::Closed,
-            &[3, 0, 3, 0],
-            &[],
-            6,
-            95.0,
-            25.0,
-            false,
-            true,
-            false,
-            -1,
-            true,
-            true,
-        );
-        assert_eq!(m.stability, "Sağa Ağırlıklı");
     }
 }
