@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PortEnvironment3D } from './environment3D';
 import type {
   AccessMode,
   ContainerSpec,
@@ -74,6 +75,7 @@ export class ThreeSceneManager {
 
   private groundMesh!: THREE.Mesh;
   private gridHelper!: THREE.GridHelper;
+  private env3D!: PortEnvironment3D;
 
   private containerGroup = new THREE.Group();
   private floorMarkGroup = new THREE.Group();
@@ -228,17 +230,20 @@ export class ThreeSceneManager {
     rimLight.position.set(-10, 8, -10);
     this.scene.add(rimLight);
 
+    this.scene.fog = new THREE.FogExp2(0x080d19, 0.011);
+
+    this.env3D = new PortEnvironment3D(this.scene);
+
     this.groundMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(140, 140),
       new THREE.MeshStandardMaterial({ color: 0x0c1424, roughness: 0.46, metalness: 0.22 }),
     );
-    this.groundMesh.rotation.x = -Math.PI / 2;
-    this.groundMesh.position.y = -0.04;
-    this.groundMesh.receiveShadow = true;
-    this.scene.add(this.groundMesh);
+    this.groundMesh.visible = false;
 
     this.gridHelper = new THREE.GridHelper(70, 70, 0x1e3a5f, 0x142035);
-    this.gridHelper.position.y = -0.03;
+    this.gridHelper.position.y = -0.028;
+    (this.gridHelper.material as THREE.Material).transparent = true;
+    (this.gridHelper.material as THREE.Material).opacity = 0.25;
     this.scene.add(this.gridHelper);
 
     this.scene.add(
@@ -288,7 +293,7 @@ export class ThreeSceneManager {
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.setHex(bg);
     }
-    (this.groundMesh.material as THREE.MeshStandardMaterial).color.setHex(light ? 0xcbd5e1 : 0x0c1424);
+    this.env3D?.setLightTheme(light);
   }
 
   public setCameraPreset(preset: string, isLong: boolean): void {
@@ -631,6 +636,7 @@ export class ThreeSceneManager {
   }
 
   public applyFrame(frame: FrameSnapshot, fxEvents: FxEvent[], rawDt: number): void {
+    this.env3D?.update(rawDt);
     this.isBusy = frame.is_busy;
     this.selectedSlotIdx = frame.selected_slot_idx;
     this.currentOrientation = frame.orientation;
