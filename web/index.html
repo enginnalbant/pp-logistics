@@ -41,7 +41,7 @@
     <nav class="ux-tabs ux-tabs-3" id="leftPanelTabs" role="tablist">
       <button class="ux-tab active" data-ltab="vehicle" role="tab">
         <span class="ux-tab-ic">🚛</span>
-        <span>Araç &amp; Adet</span>
+        <span>Araç</span>
       </button>
       <button class="ux-tab" data-ltab="cargo" role="tab">
         <span class="ux-tab-ic">📦</span>
@@ -54,7 +54,7 @@
     </nav>
 
     <div class="sidebar-scroll">
-      <!-- TAB 1: ARAÇ & ADET (Zero clutter: closed vehicle picker drawer by default) -->
+      <!-- TAB 1: ARAÇ & KONTEYNER (Zero clutter: closed vehicle picker drawer by default) -->
       <div class="ux-tab-pane active" data-lpane="vehicle">
         <section class="liquid-card card-section">
           <div class="row-between" style="margin-bottom:6px">
@@ -92,41 +92,6 @@
               <button data-cat="truck" class="cat-tab">Kamyon &amp; Tır (8)</button>
             </div>
             <div class="vehicle-list ux-vehicle-list" id="containerBtns"></div>
-          </div>
-        </section>
-
-        <!-- Smart Quantity & Live Capacity Card -->
-        <section class="liquid-card card-section card-sky-border">
-          <div class="row-between">
-            <label class="section-label">
-              <span class="dot dot-emerald"></span>
-              Yüklenecek Ürün Adedi
-            </label>
-            <span class="badge-emerald-xs">Sağa Yaslı • 0 Boşluk</span>
-          </div>
-          <p class="ux-helper">Adedi değiştirin; sistem arkadan öne ve sağdan sola otomatik istifler.</p>
-
-          <div class="stepper-row">
-            <button id="btnMinus" class="stepper-btn stepper-minus" title="1 ürün çıkar">−</button>
-            <div class="qty-wrap">
-              <input id="qtyInput" type="number" min="0" max="64" value="6" class="qty-input" />
-              <span class="qty-unit">ADET</span>
-            </div>
-            <button id="btnPlus" class="stepper-btn stepper-plus" title="1 ürün ekle">+</button>
-          </div>
-
-          <!-- Live Capacity Progress Bar -->
-          <div class="ux-cap-meter">
-            <div class="ux-cap-track"><div id="qtyCapBarFill" class="ux-cap-fill" style="width:50%"></div></div>
-            <div id="qtyCapText" class="ux-cap-text">6 / 12 ekipman • 2 / 4 palet dolu</div>
-          </div>
-
-          <div class="grid-5" id="presetChips">
-            <button data-qty="1" class="preset-chip">1</button>
-            <button data-qty="3" class="preset-chip">3</button>
-            <button data-qty="6" class="preset-chip active">6</button>
-            <button data-qty="9" class="preset-chip">9</button>
-            <button data-qty="12" class="preset-chip">12</button>
           </div>
         </section>
       </div>
@@ -296,8 +261,34 @@
       </div>
     </div>
 
-    <!-- Sticky Action Footer (Always 1-click away regardless of active tab) -->
+    <!-- Always-Visible Sticky Loading & Product Quantity Dock (Available on EVERY tab/step) -->
     <div class="ux-sticky-footer">
+      <div class="ux-sticky-qty">
+        <div class="row-between">
+          <span class="ux-sticky-qty-lbl"><span class="dot dot-emerald"></span>Yükleme &amp; Ürün Adedi</span>
+          <span id="qtyCapText" class="ux-sticky-cap-pill">6 / 12 • 2/4 palet</span>
+        </div>
+
+        <div class="stepper-row ux-sticky-stepper">
+          <button id="btnMinus" class="stepper-btn stepper-minus" title="1 ürün çıkar">−</button>
+          <div class="qty-wrap">
+            <input id="qtyInput" type="number" min="0" max="64" value="6" class="qty-input" />
+            <span class="qty-unit">ADET</span>
+          </div>
+          <button id="btnPlus" class="stepper-btn stepper-plus" title="1 ürün ekle">+</button>
+        </div>
+
+        <div class="ux-cap-track"><div id="qtyCapBarFill" class="ux-cap-fill" style="width:50%"></div></div>
+
+        <div class="grid-5" id="presetChips">
+          <button data-qty="1" class="preset-chip">1</button>
+          <button data-qty="3" class="preset-chip">3</button>
+          <button data-qty="6" class="preset-chip active">6</button>
+          <button data-qty="9" class="preset-chip">9</button>
+          <button data-qty="12" class="preset-chip">12</button>
+        </div>
+      </div>
+
       <button id="btnAutoOptimize" class="btn-primary">✨ Otomatik Yerleştir</button>
       <div class="grid-3">
         <button id="btnFillMax" class="btn-fill-max span-2">

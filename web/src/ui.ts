@@ -663,7 +663,7 @@ export class SimUI {
       capFill.classList.toggle('is-full', capPct >= 100);
     }
     if (capText) {
-      capText.textContent = `${m.inside_boxes} / ${m.max_equip} ekipman • ${m.occupied.length} / ${m.max_pallets} palet (%${capPct})`;
+      capText.textContent = `${m.inside_boxes}/${m.max_equip} • ${m.occupied.length}/${m.max_pallets} palet (%${capPct})`;
     }
 
     // Sync Progressive-Disclosure Accordion Header Pills
