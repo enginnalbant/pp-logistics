@@ -8,6 +8,7 @@ import {
   downloadDataUrl,
   downloadFile,
   generateInteractiveReportHtml,
+  generateReportPosterPngDataUrl,
 } from './reportGenerator';
 
 export class SimUI {
@@ -295,17 +296,25 @@ export class SimUI {
       this.motion.showToast('⬇️', `İnteraktif rapor indirildi: ${fname}`);
     });
 
+    const downloadPosterPng = async () => {
+      const m = this.lastMetrics ?? this.engine.get_metrics();
+      const snap = this.threeScene.captureSnapshotDataUrl();
+      const posterUrl = await generateReportPosterPngDataUrl(m, snap);
+      const fname = `port-pilates-rapor-${m.container.key}-${m.inside_boxes}adet.png`;
+      downloadDataUrl(fname, posterUrl);
+      this.motion.showToast('🖼️', `Yüksek çözünürlüklü PNG rapor indirildi: ${fname}`);
+    };
+
+    document.getElementById('modalDownloadPngBtn')?.addEventListener('click', () => {
+      void downloadPosterPng();
+    });
+
     document.getElementById('modalPrintBtn')?.addEventListener('click', () => {
       reportFrame.contentWindow?.print();
     });
 
     document.getElementById('btnDownloadSnapshotPng')?.addEventListener('click', () => {
-      const m = this.lastMetrics ?? this.engine.get_metrics();
-      const url = this.threeScene.captureSnapshotDataUrl();
-      if (url) {
-        downloadDataUrl(`port-pilates-3d-${m.container.key}-${m.inside_boxes}adet.png`, url);
-        this.motion.showToast('🖼️', '3D sahne görseli (PNG) indirildi!');
-      }
+      void downloadPosterPng();
     });
 
     document.getElementById('btnCopyPlan')?.addEventListener('click', async () => {

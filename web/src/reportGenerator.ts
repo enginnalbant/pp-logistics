@@ -8,14 +8,65 @@ function esc(s: string): string {
     .replaceAll('"', '&quot;');
 }
 
+function getLayoutStats(m: MetricsSnapshot) {
+  const L = Math.round(m.container.length_cm);
+  const W = Math.round(m.container.width_cm);
+  const H = Math.round(m.container.height_cm);
+  const pL = Math.round(m.pallet_l_cm);
+  const pW = Math.round(m.pallet_w_cm);
+  const maxPerPallet = m.allow_200cm ? 4 : 3;
+  const maxStackH = m.allow_200cm ? 200 : 150;
+  const maxTotalH = maxStackH + 15; // +15 cm pallet height
+  const cols = Math.max(1, Math.floor(L / Math.max(1, pL)));
+  const rows = Math.max(1, Math.floor(W / Math.max(1, pW)));
+  const totalSlots = m.slots.length;
+  const maxBoxes = totalSlots * maxPerPallet;
+
+  const usedLenCm = cols * pL;
+  const remLenCm = Math.max(0, L - usedLenCm);
+  const usedWidthCm = rows * pW;
+  const remWidthCm = Math.max(0, W - usedWidthCm);
+  const roofGapCm = Math.max(0, H - maxTotalH);
+
+  const totalFloorM2 = (L * W) / 10000;
+  const usedFloorM2 = (m.occupied.length * pL * pW) / 10000;
+  const totalVolM3 = (L * W * H) / 1_000_000;
+  const usedVolM3 = m.occupied.reduce((acc, p) => acc + p.gross_vol_m3, 0);
+
+  return {
+    L,
+    W,
+    H,
+    pL,
+    pW,
+    maxPerPallet,
+    maxStackH,
+    maxTotalH,
+    cols,
+    rows,
+    totalSlots,
+    maxBoxes,
+    usedLenCm,
+    remLenCm,
+    usedWidthCm,
+    remWidthCm,
+    roofGapCm,
+    totalFloorM2,
+    usedFloorM2,
+    totalVolM3,
+    usedVolM3,
+  };
+}
+
 function buildTopDownSvg(m: MetricsSnapshot): string {
+  const st = getLayoutStats(m);
   const L = m.container.length_cm;
   const W = m.container.width_cm;
   const svgW = 460;
-  const svgH = 220;
-  const padL = 56;
-  const padR = 52;
-  const padT = 34;
+  const svgH = 210;
+  const padL = 52;
+  const padR = 46;
+  const padT = 32;
   const padB = 34;
   const boxW = svgW - padL - padR;
   const boxH = svgH - padT - padB;
@@ -25,10 +76,7 @@ function buildTopDownSvg(m: MetricsSnapshot): string {
   let rects = '';
   for (const s of m.slots) {
     const cnt = m.slot_contents[s.slot_idx] || 0;
-    // x_cm from back wall (-L/2 -> 0)
     const xStartCm = s.x * 100 + L / 2 - m.pallet_l_cm / 2;
-    // Right wall is BOTTOM (or TOP). Let's place RIGHT wall (-Z) at bottom so pallets flush to bottom edge cleanly,
-    // or right wall at top. Let's put RIGHT wall (-Z) at top (y = padT) so right-aligned pallets sit flush at top edge!
     const zStartCm = s.z * 100 + W / 2 - m.pallet_w_cm / 2;
     const rx = padL + xStartCm * scaleX;
     const ry = padT + zStartCm * scaleY;
@@ -36,23 +84,22 @@ function buildTopDownSvg(m: MetricsSnapshot): string {
     const rh = m.pallet_w_cm * scaleY;
 
     const fill = cnt > 0 ? 'url(#cartonGrad)' : 'rgba(15, 23, 42, 0.55)';
-    const stroke = cnt > 0 ? '#f59e0b' : 'rgba(148, 163, 184, 0.35)';
+    const stroke = cnt > 0 ? '#f59e0b' : 'rgba(148, 163, 184, 0.32)';
     const dash = cnt > 0 ? '' : 'stroke-dasharray="4 3"';
 
     rects += `
       <g class="svg-slot" data-slot="${s.slot_idx}" style="cursor:pointer">
         <rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${Math.max(4, rw - 1).toFixed(1)}" height="${Math.max(4, rh - 1).toFixed(1)}" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="${cnt > 0 ? 1.5 : 1}" ${dash} />
         ${
-          rw > 26 && rh > 20
-            ? `<text x="${(rx + rw / 2).toFixed(1)}" y="${(ry + rh / 2 - 4).toFixed(1)}" text-anchor="middle" fill="${cnt > 0 ? '#1c1917' : '#64748b'}" font-size="9.5" font-weight="800">#${s.slot_idx + 1} ${cnt > 0 ? `${cnt}x` : 'Boş'}</text>
-               <text x="${(rx + rw / 2).toFixed(1)}" y="${(ry + rh / 2 + 8).toFixed(1)}" text-anchor="middle" fill="${cnt > 0 ? '#44403c' : '#475569'}" font-size="8" font-weight="700">${Math.round(m.pallet_l_cm)}×${Math.round(m.pallet_w_cm)} cm</text>`
+          rw > 26 && rh > 18
+            ? `<text x="${(rx + rw / 2).toFixed(1)}" y="${(ry + rh / 2 - 3).toFixed(1)}" text-anchor="middle" fill="${cnt > 0 ? '#1c1917' : '#64748b'}" font-size="9.5" font-weight="800">${st.pL} × ${st.pW} cm</text>
+               <text x="${(rx + rw / 2).toFixed(1)}" y="${(ry + rh / 2 + 9).toFixed(1)}" text-anchor="middle" fill="${cnt > 0 ? '#44403c' : '#475569'}" font-size="8" font-weight="700">#${s.slot_idx + 1} • ${cnt > 0 ? `${cnt} adet` : 'Boş'}</text>`
             : `<text x="${(rx + rw / 2).toFixed(1)}" y="${(ry + rh / 2 + 3).toFixed(1)}" text-anchor="middle" fill="${cnt > 0 ? '#1c1917' : '#64748b'}" font-size="7.5" font-weight="800">${s.slot_idx + 1}</text>`
         }
       </g>
     `;
   }
 
-  // CoG dot on 2D blueprint
   let cogSvg = '';
   if (m.occupied.length > 0) {
     const cx = padL + (m.cog.x * 100 + L / 2) * scaleX;
@@ -63,43 +110,51 @@ function buildTopDownSvg(m: MetricsSnapshot): string {
     `;
   }
 
+  const usedW = st.usedLenCm * scaleX;
+
   return `
   <svg viewBox="0 0 ${svgW} ${svgH}" class="plan-svg" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="cartonGrad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#e3be8d"/>
+        <stop offset="0%" stop-color="#e5c190"/>
         <stop offset="100%" stop-color="#b98a55"/>
       </linearGradient>
     </defs>
     <!-- Container shell -->
-    <rect x="${padL}" y="${padT}" width="${boxW}" height="${boxH}" rx="4" fill="#0b1526" stroke="#38bdf8" stroke-width="2"/>
+    <rect x="${padL}" y="${padT}" width="${boxW}" height="${boxH}" rx="4" fill="#0b1526" stroke="#38bdf8" stroke-width="1.8"/>
     ${rects}
     ${cogSvg}
-    <!-- Top Length Dimension -->
-    <line x1="${padL}" y1="16" x2="${padL + boxW}" y2="16" stroke="#7dd3fc" stroke-width="1.2"/>
-    <line x1="${padL}" y1="11" x2="${padL}" y2="21" stroke="#7dd3fc" stroke-width="1.2"/>
-    <line x1="${padL + boxW}" y1="11" x2="${padL + boxW}" y2="21" stroke="#7dd3fc" stroke-width="1.2"/>
-    <rect x="${padL + boxW / 2 - 34}" y="7" width="68" height="17" rx="4" fill="#0c182c"/>
-    <text x="${padL + boxW / 2}" y="19" text-anchor="middle" fill="#bae6fd" font-size="10.5" font-weight="800">${Math.round(L)} cm</text>
 
-    <!-- Bottom label -->
-    <text x="${padL + 4}" y="${svgH - 12}" fill="#6ee7b7" font-size="9" font-weight="700">◀ ARKA DUVAR</text>
-    <text x="${padL + boxW / 2}" y="${svgH - 12}" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="700">SAĞ DUVARA YASLI • 0 CM ARA BOŞLUK</text>
-    <text x="${padL + boxW - 4}" y="${svgH - 12}" text-anchor="end" fill="#fbbf24" font-size="9" font-weight="700">KAPI ▶</text>
+    <!-- Top Total Length Dimension -->
+    <line x1="${padL}" y1="15" x2="${padL + boxW}" y2="15" stroke="#7dd3fc" stroke-width="1.2"/>
+    <line x1="${padL}" y1="10" x2="${padL}" y2="20" stroke="#7dd3fc" stroke-width="1.2"/>
+    <line x1="${padL + boxW}" y1="10" x2="${padL + boxW}" y2="20" stroke="#7dd3fc" stroke-width="1.2"/>
+    <rect x="${padL + boxW / 2 - 32}" y="6" width="64" height="17" rx="4" fill="#0b182c"/>
+    <text x="${padL + boxW / 2}" y="18" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-weight="800">${st.L} cm</text>
+
+    <!-- Bottom Used vs Remaining Length Dimension -->
+    <line x1="${padL}" y1="${svgH - 18}" x2="${padL + usedW}" y2="${svgH - 18}" stroke="#38bdf8" stroke-width="1.2"/>
+    <text x="${padL + usedW / 2}" y="${svgH - 6}" text-anchor="middle" fill="#bae6fd" font-size="9.5" font-weight="700">${st.usedLenCm} cm</text>
+    ${
+      st.remLenCm > 0
+        ? `<line x1="${padL + usedW}" y1="${svgH - 18}" x2="${padL + boxW}" y2="${svgH - 18}" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="3 2"/>
+           <text x="${padL + usedW + (boxW - usedW) / 2}" y="${svgH - 6}" text-anchor="middle" fill="#fbbf24" font-size="9" font-weight="700">Kalan: ${st.remLenCm} cm</text>`
+        : ''
+    }
 
     <!-- Right Width Dimension -->
-    <line x1="${svgW - 22}" y1="${padT}" x2="${svgW - 22}" y2="${padT + boxH}" stroke="#7dd3fc" stroke-width="1.2"/>
-    <line x1="${svgW - 27}" y1="${padT}" x2="${svgW - 17}" y2="${padT}" stroke="#7dd3fc" stroke-width="1.2"/>
-    <line x1="${svgW - 27}" y1="${padT + boxH}" x2="${svgW - 17}" y2="${padT + boxH}" stroke="#7dd3fc" stroke-width="1.2"/>
-    <text x="${svgW - 10}" y="${padT + boxH / 2}" text-anchor="middle" fill="#bae6fd" font-size="10" font-weight="800" transform="rotate(-90 ${svgW - 10} ${padT + boxH / 2})">${Math.round(W)} cm</text>
+    <line x1="${svgW - 20}" y1="${padT}" x2="${svgW - 20}" y2="${padT + boxH}" stroke="#7dd3fc" stroke-width="1.2"/>
+    <line x1="${svgW - 25}" y1="${padT}" x2="${svgW - 15}" y2="${padT}" stroke="#7dd3fc" stroke-width="1.2"/>
+    <line x1="${svgW - 25}" y1="${padT + boxH}" x2="${svgW - 15}" y2="${padT + boxH}" stroke="#7dd3fc" stroke-width="1.2"/>
+    <text x="${svgW - 9}" y="${padT + boxH / 2}" text-anchor="middle" fill="#e0f2fe" font-size="10" font-weight="800" transform="rotate(-90 ${svgW - 9} ${padT + boxH / 2})">${st.W} cm</text>
 
-    <!-- Left Side Labels -->
-    <text x="26" y="${padT + 14}" text-anchor="middle" fill="#34d399" font-size="8.5" font-weight="800">SAĞ</text>
-    <text x="26" y="${padT + boxH - 6}" text-anchor="middle" fill="#38bdf8" font-size="8.5" font-weight="800">SOL</text>
+    <!-- Left Side Pallet Width -->
+    <text x="24" y="${padT + boxH / 2}" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="700" transform="rotate(-90 24 ${padT + boxH / 2})">${st.rows}×${st.pW} cm</text>
   </svg>`;
 }
 
 export function generateInteractiveReportHtml(m: MetricsSnapshot, snapshotDataUrl: string): string {
+  const st = getLayoutStats(m);
   const nowStr = new Date().toLocaleString('tr-TR');
   const orientText =
     m.orientation === 'crosswise_90' ? 'Enine 90° (90 × 240 cm)' : 'Boyuna (240 × 90 cm)';
@@ -109,21 +164,21 @@ export function generateInteractiveReportHtml(m: MetricsSnapshot, snapshotDataUr
       : m.access_mode === 'open'
         ? 'Açık Kasa (Yandan & Üstten)'
         : 'Kapalı Kasa (Arkadan)';
-  const stackText = m.allow_200cm ? "200 cm (4'lü İstif)" : "150 cm (3'lü İstif)";
   const svgPlan = buildTopDownSvg(m);
+  const canDoubleStack = st.roofGapCm >= st.maxStackH;
 
   const instructionRows =
     m.loading_steps.length === 0
       ? '<div class="empty-note">Araçta yüklü palet bulunmuyor.</div>'
       : m.loading_steps
           .map(
-            (st) => `
-          <label class="step-row" data-slot="${st.slot_idx}">
+            (stStep) => `
+          <label class="step-row" data-slot="${stStep.slot_idx}">
             <input type="checkbox" class="step-check" />
-            <span class="step-badge">ADIM ${st.step_no}</span>
+            <span class="step-badge">ADIM ${stStep.step_no}</span>
             <div class="step-body">
-              <div class="step-main">${esc(st.instruction)}</div>
-              <div class="step-meta">Ölçü: <strong>${esc(st.dims_text)}</strong> • Brüt: <strong>${Math.round(st.gross_kg)} kg</strong> • Ekipman: <strong>${st.box_count} adet</strong></div>
+              <div class="step-main">${esc(stStep.instruction)}</div>
+              <div class="step-meta">Ölçü: <strong>${esc(stStep.dims_text)}</strong> • Brüt: <strong>${Math.round(stStep.gross_kg)} kg</strong> • Ekipman: <strong>${stStep.box_count} adet</strong></div>
             </div>
           </label>`,
           )
@@ -153,366 +208,443 @@ export function generateInteractiveReportHtml(m: MetricsSnapshot, snapshotDataUr
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PORT PILATES — ${esc(m.container.name)} Yükleme Raporu</title>
+<title>${esc(m.container.name)} — Palet Yükleme Simülasyonu Raporu</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: radial-gradient(circle at 20% 0%, #102442 0%, #07101f 55%, #040914 100%);
+    background:
+      linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+      radial-gradient(circle at 35% 15%, #0e2440 0%, #071426 55%, #040b16 100%);
+    background-size: 48px 48px, 48px 48px, 100% 100%;
     color: #f1f5f9;
     min-height: 100vh;
-    padding: 24px;
+    padding: 20px 24px 36px;
     font-variant-numeric: tabular-nums;
   }
   .report-shell {
-    max-width: 1320px;
+    max-width: 1420px;
     margin: 0 auto;
     display: flex;
     flex-direction: column;
     gap: 20px;
   }
-  .top-actions {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    padding-bottom: 14px;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  /* Centered Blueprint Header matching reference */
+  .poster-header {
+    position: relative;
+    text-align: center;
+    padding: 8px 0 16px;
+    border-bottom: 1px solid rgba(125, 211, 252, 0.22);
   }
-  .title-block h1 {
-    font-size: 26px;
+  .poster-header h1 {
+    font-size: 28px;
     font-weight: 900;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.04em;
     color: #f8fafc;
     text-transform: uppercase;
+    text-shadow: 0 2px 16px rgba(56, 189, 248, 0.25);
   }
-  .title-block p {
-    font-size: 13px;
+  .poster-header .subtitle {
+    font-size: 13.5px;
     color: #94a3b8;
-    margin-top: 4px;
+    margin-top: 5px;
+    font-weight: 500;
   }
-  .action-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .toolbar {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
   .btn {
-    padding: 9px 15px;
-    border-radius: 10px;
+    padding: 8px 14px;
+    border-radius: 9px;
     border: 1px solid rgba(56, 189, 248, 0.4);
-    background: rgba(14, 165, 233, 0.16);
+    background: rgba(14, 165, 233, 0.14);
     color: #e0f2fe;
     font-weight: 700;
-    font-size: 12.5px;
+    font-size: 12px;
     cursor: pointer;
     transition: all 0.15s;
   }
-  .btn:hover { background: rgba(14, 165, 233, 0.3); }
+  .btn:hover { background: rgba(14, 165, 233, 0.3); transform: translateY(-1px); }
   .btn-gold {
     background: linear-gradient(90deg, #f59e0b, #d97706);
     color: #020617;
     border-color: #fbbf24;
   }
 
-  /* Hero Grid matching reference visual */
+  /* Two-column Blueprint Layout: Left 62% Visual Stage, Right 38% Analytics Stack */
   .hero-grid {
     display: grid;
-    grid-template-columns: 1.55fr 1fr;
-    gap: 18px;
+    grid-template-columns: 1.62fr 1fr;
+    gap: 20px;
     align-items: stretch;
   }
-  @media (max-width: 980px) {
+  @media (max-width: 1024px) {
     .hero-grid { grid-template-columns: 1fr; }
   }
-  .panel {
-    background: linear-gradient(160deg, rgba(20, 34, 58, 0.86), rgba(9, 16, 31, 0.94));
-    border: 1px solid rgba(148, 163, 184, 0.24);
+
+  /* Left 3D Stage with Technical Callout Overlay */
+  .stage-card {
+    position: relative;
+    background: linear-gradient(155deg, rgba(14, 29, 52, 0.84), rgba(6, 14, 28, 0.94));
+    border: 1px solid rgba(125, 211, 252, 0.28);
     border-radius: 16px;
     padding: 18px;
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
-  }
-  .visual-card {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    position: relative;
-  }
-  .dim-badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
     justify-content: space-between;
+    gap: 14px;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
   }
-  .dim-pill {
-    padding: 6px 12px;
-    border-radius: 999px;
-    background: rgba(14, 165, 233, 0.14);
-    border: 1px solid rgba(56, 189, 248, 0.38);
-    color: #bae6fd;
-    font-size: 12px;
+  .stage-dims-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .dim-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: 8px;
+    background: rgba(15, 34, 62, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    color: #e0f2fe;
+    font-size: 12.5px;
     font-weight: 700;
   }
-  .dim-pill-gold {
-    background: rgba(245, 158, 11, 0.14);
-    border-color: rgba(251, 191, 36, 0.45);
+  .dim-tag.gold {
+    border-color: rgba(251, 191, 36, 0.55);
     color: #fde68a;
+    background: rgba(120, 53, 15, 0.28);
   }
-  .render-frame {
+  .stage-visual-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 410px;
     border-radius: 12px;
     overflow: hidden;
-    border: 1px solid rgba(56, 189, 248, 0.28);
-    background: #060a13;
-    position: relative;
-    min-height: 320px;
+    border: 1px solid rgba(56, 189, 248, 0.26);
+    background: #060e1d;
     display: flex;
     align-items: center;
     justify-content: center;
   }
-  .render-frame img {
+  .stage-visual-wrap img {
     width: 100%;
-    height: auto;
+    height: 100%;
+    object-fit: cover;
     display: block;
-    object-fit: contain;
   }
-  .visual-footer {
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 10px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    font-size: 12.5px;
-    color: #cbd5e1;
-  }
-  .visual-footer strong { color: #fde68a; }
-
-  /* Right Summary + 2D Plan */
-  .right-col { display: flex; flex-direction: column; gap: 16px; }
-  .cap-title {
-    text-align: center;
-    font-size: 13px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: #cbd5e1;
-    margin-bottom: 10px;
-  }
-  .cap-hero {
-    border: 2px solid #f59e0b;
-    background: linear-gradient(180deg, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.8));
-    border-radius: 12px;
-    padding: 14px;
-    text-align: center;
-    margin-bottom: 14px;
-  }
-  .cap-hero .big {
-    font-size: 32px;
-    font-weight: 900;
-    color: #fde68a;
-    line-height: 1.1;
-  }
-  .cap-hero .sub {
+  .callout-pill {
+    position: absolute;
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: rgba(7, 18, 36, 0.86);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(125, 211, 252, 0.45);
+    color: #f8fafc;
     font-size: 12px;
-    color: #e2e8f0;
-    margin-top: 4px;
+    font-weight: 700;
+    line-height: 1.35;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
   }
-  .metric-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    padding: 7px 0;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
-    font-size: 13px;
-  }
-  .metric-row .lbl { color: #94a3b8; font-weight: 600; }
-  .metric-row .val { color: #f8fafc; font-weight: 800; }
-  .metric-row .val-green { color: #34d399; font-weight: 900; }
-  .metric-row .val-sky { color: #38bdf8; font-weight: 900; }
-  .clearance-list {
-    margin-top: 10px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: rgba(2, 6, 23, 0.55);
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    font-size: 12.5px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-  .clearance-title { font-weight: 800; color: #7dd3fc; margin-bottom: 2px; }
-  .clearance-item { display: flex; justify-content: space-between; color: #cbd5e1; }
-  .warn-box {
-    margin-top: 12px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    border: 1.5px solid #f59e0b;
-    background: rgba(245, 158, 11, 0.12);
-    color: #fde68a;
-    font-size: 12px;
-    line-height: 1.4;
-    font-weight: 600;
-  }
-  .plan-title {
-    text-align: center;
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    color: #cbd5e1;
-    margin-bottom: 8px;
-  }
-  .plan-svg { width: 100%; height: auto; display: block; }
-  .svg-slot.active rect { stroke: #38bdf8 !important; stroke-width: 3 !important; filter: drop-shadow(0 0 6px #38bdf8); }
-
-  /* Below Visuals: Loading Instructions & Pallet Dimension Table */
-  .section-h {
-    font-size: 15px;
-    font-weight: 800;
-    letter-spacing: 0.03em;
-    color: #7dd3fc;
-    margin-bottom: 12px;
+  .callout-left { left: 14px; bottom: 54px; border-left: 3px solid #fbbf24; }
+  .callout-right { right: 14px; top: 16px; border-right: 3px solid #38bdf8; text-align: right; }
+  .stage-dims-bottom {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    font-size: 12.5px;
+    color: #cbd5e1;
+  }
+  .stage-dims-bottom strong { color: #f8fafc; }
+
+  /* Right Sidebar Panel matching reference */
+  .sidebar-shell {
+    background: linear-gradient(170deg, rgba(17, 32, 56, 0.92), rgba(8, 16, 30, 0.96));
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
+  }
+  .sidebar-title {
+    text-align: center;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    color: #e2e8f0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+  }
+  .info-card {
+    background: rgba(10, 21, 39, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 11px;
+    padding: 11px 13px;
+  }
+  .card-h {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: #7dd3fc;
+    text-transform: uppercase;
+    margin-bottom: 5px;
+  }
+  .cap-big {
+    font-size: 22px;
+    font-weight: 900;
+    color: #fbbf24;
+    letter-spacing: 0.01em;
+  }
+  .card-sub { font-size: 12px; color: #cbd5e1; margin-top: 2px; line-height: 1.45; }
+  .bar-row { margin-top: 6px; }
+  .bar-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    color: #e2e8f0;
+    margin-bottom: 4px;
+  }
+  .bar-track {
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(30, 41, 59, 0.9);
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+  }
+  .bar-meta { font-size: 11px; color: #94a3b8; margin-top: 3px; }
+  .notes-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    line-height: 1.42;
+  }
+  .notes-list li::before {
+    content: "• ";
+    color: #38bdf8;
+    font-weight: 900;
+  }
+  .plan-box {
+    background: rgba(8, 17, 32, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 11px;
+    padding: 10px 10px 6px;
+  }
+  .plan-title {
+    text-align: center;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: #e2e8f0;
+    margin-bottom: 6px;
+  }
+  .plan-svg { width: 100%; height: auto; display: block; }
+  .svg-slot.active rect { stroke: #38bdf8 !important; stroke-width: 2.8 !important; filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.8)); }
+
+  /* Lower Sections: Loading Instructions & Per-Pallet Table */
+  .panel {
+    background: linear-gradient(160deg, rgba(17, 32, 56, 0.88), rgba(8, 16, 30, 0.95));
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
+  }
+  .section-h {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #e0f2fe;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
   }
   .steps-list { display: flex; flex-direction: column; gap: 8px; }
   .step-row {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
-    padding: 10px 12px;
+    gap: 12px;
+    padding: 11px 14px;
     border-radius: 10px;
-    background: rgba(15, 23, 42, 0.72);
-    border: 1px solid rgba(148, 163, 184, 0.16);
+    background: rgba(10, 21, 39, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.18);
     cursor: pointer;
-    transition: border-color 0.15s, background 0.15s;
+    transition: all 0.15s;
   }
   .step-row:hover, .step-row.active {
-    border-color: #38bdf8;
-    background: rgba(14, 165, 233, 0.14);
+    border-color: rgba(56, 189, 248, 0.65);
+    background: rgba(14, 165, 233, 0.12);
   }
-  .step-check { width: 16px; height: 16px; margin-top: 2px; accent-color: #10b981; }
+  .step-check { margin-top: 3px; width: 16px; height: 16px; accent-color: #22c55e; }
   .step-badge {
-    padding: 3px 8px;
+    padding: 3px 9px;
     border-radius: 6px;
-    background: rgba(14, 165, 233, 0.22);
+    background: rgba(56, 189, 248, 0.18);
     color: #7dd3fc;
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 800;
     white-space: nowrap;
   }
-  .step-main { font-size: 13px; color: #f1f5f9; font-weight: 600; line-height: 1.4; }
+  .step-main { font-size: 13px; font-weight: 700; color: #f8fafc; }
   .step-meta { font-size: 11.5px; color: #94a3b8; margin-top: 3px; }
-  .step-meta strong { color: #fde68a; }
-
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   th {
     text-align: left;
-    padding: 10px 10px;
-    background: rgba(15, 23, 42, 0.9);
+    padding: 10px 12px;
+    background: rgba(10, 21, 39, 0.9);
     color: #7dd3fc;
     font-size: 11px;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    border-bottom: 1px solid rgba(56, 189, 248, 0.35);
+    letter-spacing: 0.04em;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.25);
   }
   td {
-    padding: 10px 10px;
+    padding: 10px 12px;
     border-bottom: 1px solid rgba(148, 163, 184, 0.12);
     color: #e2e8f0;
   }
-  tr.pallet-row { cursor: pointer; transition: background 0.15s; }
-  tr.pallet-row:hover, tr.pallet-row.active { background: rgba(14, 165, 233, 0.16); }
-  .mono { font-family: ui-monospace, SFMono-Regular, monospace; }
+  tr.pallet-row { cursor: pointer; transition: background 0.12s; }
+  tr.pallet-row:hover, tr.pallet-row.active { background: rgba(56, 189, 248, 0.14); }
   .pill-qty {
-    padding: 2px 8px;
+    padding: 3px 9px;
     border-radius: 999px;
-    background: rgba(16, 185, 129, 0.18);
-    color: #6ee7b7;
+    background: rgba(251, 191, 36, 0.18);
+    color: #fde68a;
     font-weight: 800;
     font-size: 11.5px;
   }
-  .empty-note { color: #94a3b8; font-size: 13px; padding: 12px; text-align: center; }
+  .mono { font-variant-numeric: tabular-nums; }
+  .empty-note { color: #94a3b8; padding: 14px; text-align: center; font-size: 13px; }
 
   @media print {
-    body { background: #07101f !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; padding: 10px; }
-    .no-print { display: none !important; }
-    .panel { break-inside: avoid; }
+    .toolbar { display: none !important; }
+    body { background: #071426 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; padding: 10px; }
   }
 </style>
 </head>
 <body>
   <div class="report-shell">
-    <header class="top-actions">
-      <div class="title-block">
-        <h1>${esc(m.container.name)} — PALET YÜKLEME SİMÜLASYONU</h1>
-        <p>PORT PILATES • Akıllı 3D Yerleşim &amp; Kapasite Analizörü • ${esc(nowStr)}</p>
-      </div>
-      <div class="action-btns no-print">
-        <button class="btn btn-gold" onclick="window.print()">🖨️ PDF / Yazdır</button>
-        <button class="btn" id="copyBtn">📋 Yükleme Planını Kopyala</button>
+    <header class="poster-header">
+      <h1>${esc(m.container.name)} PALET YÜKLEME SİMÜLASYONU</h1>
+      <div class="subtitle">Akıllı 3D Yerleşim, Yük Analizi &amp; Hacim Optimizasyonu • PORT PILATES Pro • ${esc(nowStr)}</div>
+      <div class="toolbar">
+        <button class="btn btn-gold" id="copyBtn">📋 Yükleme Planını Kopyala</button>
+        <button class="btn" onclick="window.print()">🖨 PDF / Yazdır</button>
       </div>
     </header>
 
     <section class="hero-grid">
-      <!-- Left: 3D Technical Visual -->
-      <div class="panel visual-card">
-        <div class="dim-badges">
-          <span class="dim-pill">İç Uzunluk: ${Math.round(m.container.length_cm)} cm</span>
-          <span class="dim-pill">İç Genişlik: ${Math.round(m.container.width_cm)} cm</span>
-          <span class="dim-pill">İç Yükseklik: ${Math.round(m.container.height_cm)} cm</span>
-          <span class="dim-pill dim-pill-gold">${m.nx} Sıra × ${m.ny} Sütun = ${m.max_pallets} Palet Kapasite</span>
+      <!-- Left 3D Loading Area Visual with Technical Callouts -->
+      <div class="stage-card">
+        <div class="stage-dims-top">
+          <span class="dim-tag">↔ İç Uzunluk: <strong>${st.L} cm</strong></span>
+          <span class="dim-tag">↕ İç Genişlik: <strong>${st.W} cm</strong></span>
+          <span class="dim-tag gold">📦 ${esc(accessText)}</span>
         </div>
-        <div class="render-frame">
-          ${snapshotDataUrl ? `<img src="${snapshotDataUrl}" alt="3D Yükleme Görünümü" />` : '<div style="color:#94a3b8;padding:40px;">3D Görsel Alınamadı</div>'}
+
+        <div class="stage-visual-wrap">
+          ${
+            snapshotDataUrl
+              ? `<img src="${snapshotDataUrl}" alt="3D Yükleme Alanı" />`
+              : `<div class="empty-note">3D sahne görüntüsü yakalanamadı.</div>`
+          }
+          <div class="callout-pill callout-left">
+            Ürün Yüksekliği: <strong>${st.maxStackH} cm</strong><br/>
+            <span style="color:#fde68a;font-size:11px">(${st.maxPerPallet} × 50 cm Ekipman / Koli)</span>
+          </div>
+          <div class="callout-pill callout-right">
+            İç Yükseklik: <strong>${st.H} cm</strong><br/>
+            <span style="color:#7dd3fc;font-size:11px">Tavan Boşluğu: ${st.roofGapCm} cm</span>
+          </div>
         </div>
-        <div class="visual-footer">
-          <div>Palet Ölçüsü: <strong>${Math.round(m.pallet_l_cm)} × ${Math.round(m.pallet_w_cm)} cm</strong> (${esc(orientText)})</div>
-          <div>Erişim: <strong>${esc(accessText)}</strong> • İstif: <strong>${esc(stackText)}</strong></div>
+
+        <div class="stage-dims-bottom">
+          <div>Palet Ölçüleri: <strong>${st.pL} cm × ${st.pW} cm × ${st.maxTotalH} cm</strong> (${st.maxPerPallet} Kat Ekipman)</div>
+          <div>Düzen: <strong>${st.rows} Sıra × ${st.cols} Sütun = ${st.totalSlots} Palet</strong> (Maksimum Tek Kat)</div>
         </div>
       </div>
 
-      <!-- Right: Executive Summary & 2D Top-Down Blueprint -->
-      <div class="right-col">
-        <div class="panel">
-          <div class="cap-title">TOPLAM KAPASİTE &amp; ANALİZ</div>
-          <div class="cap-hero">
-            <div class="big">${m.occupied.length} / ${m.max_pallets} PALET</div>
-            <div class="sub">Yüklenen: <strong>${m.inside_boxes} Ekipman</strong> (Maks. ${m.max_equip} Ekipman • Kalan +${m.rem_cap})</div>
-          </div>
+      <!-- Right Sidebar: YÜKLEME ANALİZİ & OPTİMİZASYON -->
+      <aside class="sidebar-shell">
+        <div class="sidebar-title">YÜKLEME ANALİZİ &amp; OPTİMİZASYON</div>
 
-          <div class="metric-row">
-            <span class="lbl">Yerleşim Düzeni:</span>
-            <span class="val">${m.nx} × ${m.ny} (${esc(orientText)})</span>
-          </div>
-          <div class="metric-row">
-            <span class="lbl">Hacim Doluluk Oranı:</span>
-            <span class="val-green">%${m.vol_util.toFixed(1)} (${m.total_gross_vol_m3.toFixed(2)} / ${m.container.vol_m3.toFixed(1)} m³)</span>
-          </div>
-          <div class="metric-row">
-            <span class="lbl">Zemin Alanı Kullanımı:</span>
-            <span class="val-green">%${m.floor_util.toFixed(1)} (${m.floor_used_m2.toFixed(2)} / ${m.floor_total_m2.toFixed(2)} m²)</span>
-          </div>
-          <div class="metric-row">
-            <span class="lbl">Toplam Ağırlık (Brüt):</span>
-            <span class="val-sky">${Math.round(m.total_gross_kg).toLocaleString('tr-TR')} kg (Net ${Math.round(m.total_net_kg)} + Dara ${Math.round(m.total_tare_kg)})</span>
-          </div>
-          <div class="metric-row">
-            <span class="lbl">Ağırlık Merkezi (CoG):</span>
-            <span class="val">X: ${m.cog.x_cm} cm • Z: ${m.cog.z_cm} cm (${esc(m.stability)})</span>
-          </div>
-
-          <div class="clearance-list">
-            <div class="clearance-title">Kalan Boşluk Analizi:</div>
-            <div class="clearance-item"><span>• Ön / Arka Boşluk:</span><strong>${Math.round(m.clearance.front_back_cm)} cm</strong></div>
-            <div class="clearance-item"><span>• Sol Yan Boşluk (Sağa Yaslı):</span><strong>${Math.round(m.clearance.side_cm)} cm</strong></div>
-            <div class="clearance-item"><span>• Tavan Boşluğu:</span><strong>${Math.round(m.clearance.roof_cm)} cm</strong></div>
-          </div>
-
-          <div class="warn-box">${esc(m.clearance.double_stack_note)}</div>
+        <div class="info-card">
+          <div class="card-h">⚖ TOPLAM KAPASİTE</div>
+          <div class="cap-big">${m.occupied.length} PALET (${m.inside_boxes} EKİPMAN)</div>
+          <div class="card-sub">Maks. Zemin Kapasitesi: ${st.totalSlots} Palet (${st.maxBoxes} Ekipman) • Brüt: <strong>${Math.round(m.total_gross_kg)} kg</strong></div>
         </div>
 
-        <div class="panel">
-          <div class="plan-title">ÜSTTEN GÖRÜNÜM (2D İNTERAKTİF YERLEŞİM PLANI)</div>
+        <div class="info-card">
+          <div class="card-h">⊞ YERLEŞİM DÜZENİ</div>
+          <div class="card-sub"><strong>${st.rows} × ${st.cols} Matris</strong> (${st.rows} Sıra × ${st.cols} Sütun) • ${esc(orientText)}</div>
+          <div class="card-sub">Palet Ölçüsü: <strong>${st.pL} cm × ${st.pW} cm × ${st.maxTotalH} cm</strong></div>
+        </div>
+
+        <div class="info-card">
+          <div class="card-h">🧊 HACİM VE ALAN VERİMLİLİĞİ</div>
+          <div class="bar-row">
+            <div class="bar-top"><span>Zemin Alanı Kullanımı:</span><span>%${m.floor_util.toFixed(1)}</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, m.floor_util).toFixed(1)}%"></div></div>
+            <div class="bar-meta">${st.usedFloorM2.toFixed(2)} m² / ${st.totalFloorM2.toFixed(2)} m²</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-top"><span>Hacim Doluluk Oranı:</span><span>%${m.vol_util.toFixed(1)}</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, m.vol_util).toFixed(1)}%"></div></div>
+            <div class="bar-meta">${st.usedVolM3.toFixed(2)} m³ / ${st.totalVolM3.toFixed(2)} m³</div>
+          </div>
+        </div>
+
+        <div class="info-card">
+          <div class="card-h">⤢ KALAN BOŞLUK ANALİZİ</div>
+          <div class="card-sub">Ön-Arka Boşluk: <strong>${st.remLenCm} cm</strong> (Lashing / Sabitleme Toleransı)</div>
+          <div class="card-sub">Yan Boşluk: <strong>${st.remWidthCm} cm</strong> (Sağa Yaslı • 0 cm Ara Boşluk)</div>
+          <div class="card-sub">Tavan Boşluğu: <strong>${st.roofGapCm} cm</strong> (${canDoubleStack ? '2. Kat Müsait' : `Tek Kat: ${st.maxStackH} cm > ${st.roofGapCm} cm`})</div>
+        </div>
+
+        <div class="info-card">
+          <div class="card-h">💡 AKILLI OPTİMİZASYON NOTU</div>
+          <ul class="notes-list">
+            <li>Her dolu palet maks. ${st.maxPerPallet} ekipman taşır (Yüklü: ${m.inside_boxes} / ${st.maxBoxes} ekipman).</li>
+            <li>Paletler sağ duvara sıfır boşlukla yaslı, arkadan öne doğru sıralanır.</li>
+            <li>Ağırlık merkezi (CoG): X ${Math.round(m.cog.x * 100)} cm, Z ${Math.round(m.cog.z * 100)} cm.</li>
+            <li>Kalan ${st.remLenCm} cm boşluk için gerdirme (lashing) ve hava yastığı önerilir.</li>
+          </ul>
+        </div>
+
+        <div class="plan-box">
+          <div class="plan-title">ÜSTTEN GÖRÜNÜM (2D YERLEŞİM PLANI)</div>
           ${svgPlan}
         </div>
-      </div>
+      </aside>
     </section>
 
     <!-- Below Visuals: Step-by-step Loading Instructions -->
@@ -590,6 +722,357 @@ export function generateInteractiveReportHtml(m: MetricsSnapshot, snapshotDataUr
   </script>
 </body>
 </html>`;
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+/**
+ * Generates a high-resolution 1920x1080 executive blueprint poster PNG matching the reference design:
+ * Centered header + Left 3D loading area with dimension callouts + Right "YÜKLEME ANALİZİ & OPTİMİZASYON"
+ * sidebar + bottom-right "ÜSTTEN GÖRÜNÜM (2D YERLEŞİM PLANI)".
+ */
+export async function generateReportPosterPngDataUrl(
+  m: MetricsSnapshot,
+  snapshotDataUrl: string,
+): Promise<string> {
+  const W = 1920;
+  const H = 1080;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+  const st = getLayoutStats(m);
+
+  // 1. Deep maritime navy radial background + subtle technical grid
+  const bgGrad = ctx.createRadialGradient(W * 0.35, H * 0.25, 60, W * 0.5, H * 0.5, W * 0.78);
+  bgGrad.addColorStop(0, '#0f2744');
+  bgGrad.addColorStop(0.55, '#071426');
+  bgGrad.addColorStop(1, '#040a14');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 64) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y < H; y += 64) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // 2. Centered Title Header
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '900 40px Inter, system-ui, sans-serif';
+  ctx.fillText(`${m.container.name.toUpperCase()} PALET YÜKLEME SİMÜLASYONU`, W / 2, 62);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '500 18px Inter, system-ui, sans-serif';
+  ctx.fillText('Akıllı 3D Yerleşim, Yük Analizi & Hacim Optimizasyonu • PORT PILATES Pro', W / 2, 92);
+
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.25)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(42, 114);
+  ctx.lineTo(W - 42, 114);
+  ctx.stroke();
+
+  // 3. Left Stage: 3D Loading Area Visual + Technical Callouts
+  const stageX = 42;
+  const stageY = 136;
+  const stageW = 1230;
+  const stageH = 906;
+
+  drawRoundedRect(ctx, stageX, stageY, stageW, stageH, 18);
+  ctx.fillStyle = 'rgba(10, 22, 42, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.3)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Draw captured 3D snapshot inside stage
+  const imgX = stageX + 20;
+  const imgY = stageY + 64;
+  const imgW = stageW - 40;
+  const imgH = stageH - 134;
+
+  if (snapshotDataUrl) {
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = reject;
+        i.src = snapshotDataUrl;
+      });
+      ctx.save();
+      drawRoundedRect(ctx, imgX, imgY, imgW, imgH, 12);
+      ctx.clip();
+      const srcRatio = img.width / img.height;
+      const dstRatio = imgW / imgH;
+      let sx = 0, sy = 0, sw = img.width, sh = img.height;
+      if (srcRatio > dstRatio) {
+        sw = img.height * dstRatio;
+        sx = (img.width - sw) / 2;
+      } else {
+        sh = img.width / dstRatio;
+        sy = (img.height - sh) / 2;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, imgX, imgY, imgW, imgH);
+      ctx.restore();
+    } catch {
+      // ignore image load failure
+    }
+  }
+
+  // Top Dimension Badges inside stage
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#bae6fd';
+  ctx.font = '800 18px Inter, system-ui, sans-serif';
+  ctx.fillText(`↔ İç Uzunluk: ${st.L} cm`, stageX + 24, stageY + 40);
+  ctx.fillText(`↕ İç Genişlik: ${st.W} cm`, stageX + 310, stageY + 40);
+  ctx.fillText(`⬍ İç Yükseklik: ${st.H} cm`, stageX + 600, stageY + 40);
+
+  // Overlay Callout Box (Bottom-Left of 3D visual)
+  drawRoundedRect(ctx, imgX + 18, imgY + imgH - 86, 330, 68, 10);
+  ctx.fillStyle = 'rgba(7, 18, 36, 0.88)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '800 16px Inter, system-ui, sans-serif';
+  ctx.fillText(`Ürün Yüksekliği: ${st.maxStackH} cm`, imgX + 34, imgY + imgH - 56);
+  ctx.fillStyle = '#fde68a';
+  ctx.font = '600 14px Inter, system-ui, sans-serif';
+  ctx.fillText(`(${st.maxPerPallet} × 50 cm Ekipman / Koli)`, imgX + 34, imgY + imgH - 32);
+
+  // Bottom Stage Footer Callouts
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '700 17px Inter, system-ui, sans-serif';
+  ctx.fillText(
+    `Palet Ölçüleri: ${st.pL} cm × ${st.pW} cm × ${st.maxTotalH} cm (${st.maxPerPallet} Kat Ekipman)`,
+    stageX + 24,
+    stageY + stageH - 28,
+  );
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#7dd3fc';
+  ctx.fillText(
+    `${st.rows} Sıra × ${st.cols} Sütun = ${st.totalSlots} Palet (Maksimum Tek Kat)`,
+    stageX + stageW - 24,
+    stageY + stageH - 28,
+  );
+
+  // 4. Right Sidebar: YÜKLEME ANALİZİ & OPTİMİZASYON
+  const sbX = 1296;
+  const sbY = 136;
+  const sbW = 582;
+  const sbH = 906;
+
+  drawRoundedRect(ctx, sbX, sbY, sbW, sbH, 18);
+  ctx.fillStyle = 'rgba(13, 27, 48, 0.94)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '900 19px Inter, system-ui, sans-serif';
+  ctx.fillText('YÜKLEME ANALİZİ & OPTİMİZASYON', sbX + sbW / 2, sbY + 34);
+
+  let cy = sbY + 52;
+  const cardX = sbX + 16;
+  const cardW = sbW - 32;
+
+  const drawCard = (h: number, title: string, drawBody: (y0: number) => void) => {
+    drawRoundedRect(ctx, cardX, cy, cardW, h, 11);
+    ctx.fillStyle = 'rgba(8, 18, 35, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '800 13.5px Inter, system-ui, sans-serif';
+    ctx.fillText(title, cardX + 16, cy + 24);
+    drawBody(cy + 46);
+    cy += h + 11;
+  };
+
+  // Card 1: TOPLAM KAPASİTE
+  drawCard(96, 'TOPLAM KAPASİTE', (y0) => {
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '900 28px Inter, system-ui, sans-serif';
+    ctx.fillText(`${m.occupied.length} PALET (${m.inside_boxes} EKİPMAN)`, cardX + 16, y0 + 6);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '500 14px Inter, system-ui, sans-serif';
+    ctx.fillText(
+      `Maks. Kapasite: ${st.totalSlots} Palet (${st.maxBoxes} Ekipman) • Brüt: ${Math.round(m.total_gross_kg)} kg`,
+      cardX + 16,
+      y0 + 32,
+    );
+  });
+
+  // Card 2: YERLEŞİM DÜZENİ
+  drawCard(84, 'YERLEŞİM DÜZENİ', (y0) => {
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '700 15px Inter, system-ui, sans-serif';
+    ctx.fillText(`${st.rows} × ${st.cols} Matris (${st.rows} Sıra × ${st.cols} Sütun)`, cardX + 16, y0);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '500 14px Inter, system-ui, sans-serif';
+    ctx.fillText(`Palet Ölçüsü: ${st.pL} cm × ${st.pW} cm × ${st.maxTotalH} cm`, cardX + 16, y0 + 23);
+  });
+
+  // Card 3: HACİM VE ALAN VERİMLİLİĞİ
+  drawCard(134, 'HACİM VE ALAN VERİMLİLİĞİ', (y0) => {
+    const barW = cardW - 32;
+    // Floor utilization
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '700 14px Inter, system-ui, sans-serif';
+    ctx.fillText('Zemin Alanı Kullanımı:', cardX + 16, y0);
+    ctx.textAlign = 'right';
+    ctx.fillText(`%${m.floor_util.toFixed(1)}`, cardX + cardW - 16, y0);
+    ctx.textAlign = 'left';
+    drawRoundedRect(ctx, cardX + 16, y0 + 8, barW, 8, 4);
+    ctx.fillStyle = '#1e293b';
+    ctx.fill();
+    drawRoundedRect(ctx, cardX + 16, y0 + 8, Math.max(8, (barW * Math.min(100, m.floor_util)) / 100), 8, 4);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fill();
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '500 12.5px Inter, system-ui, sans-serif';
+    ctx.fillText(`${st.usedFloorM2.toFixed(2)} m² / ${st.totalFloorM2.toFixed(2)} m²`, cardX + 16, y0 + 32);
+
+    // Volume utilization
+    const y2 = y0 + 54;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '700 14px Inter, system-ui, sans-serif';
+    ctx.fillText('Hacim Doluluk Oranı:', cardX + 16, y2);
+    ctx.textAlign = 'right';
+    ctx.fillText(`%${m.vol_util.toFixed(1)}`, cardX + cardW - 16, y2);
+    ctx.textAlign = 'left';
+    drawRoundedRect(ctx, cardX + 16, y2 + 8, barW, 8, 4);
+    ctx.fillStyle = '#1e293b';
+    ctx.fill();
+    drawRoundedRect(ctx, cardX + 16, y2 + 8, Math.max(8, (barW * Math.min(100, m.vol_util)) / 100), 8, 4);
+    ctx.fillStyle = '#0ea5e9';
+    ctx.fill();
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '500 12.5px Inter, system-ui, sans-serif';
+    ctx.fillText(`${st.usedVolM3.toFixed(2)} m³ / ${st.totalVolM3.toFixed(2)} m³`, cardX + 16, y2 + 32);
+  });
+
+  // Card 4: KALAN BOŞLUK ANALİZİ
+  drawCard(104, 'KALAN BOŞLUK ANALİZİ', (y0) => {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 13.5px Inter, system-ui, sans-serif';
+    ctx.fillText(`Ön-Arka Boşluk: ${st.remLenCm} cm (Lashing / Sabitleme Toleransı)`, cardX + 16, y0);
+    ctx.fillText(`Yan Boşluklar: ${st.remWidthCm} cm (Sağa Yaslı • 0 cm Ara Boşluk)`, cardX + 16, y0 + 21);
+    ctx.fillText(`Tavan Boşluğu: ${st.roofGapCm} cm (Maks. Tek Kat: ${st.maxStackH} cm)`, cardX + 16, y0 + 42);
+  });
+
+  // Card 5: AKILLI OPTİMİZASYON NOTU
+  drawCard(112, 'AKILLI OPTİMİZASYON NOTU', (y0) => {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '500 13px Inter, system-ui, sans-serif';
+    ctx.fillText(`• Her dolu palet maks. ${st.maxPerPallet} ekipman barındırır (Yüklü: ${m.inside_boxes} adet).`, cardX + 16, y0);
+    ctx.fillText('• Paletler sağ duvara sıfır boşlukla yaslı, arkadan öne dizilir.', cardX + 16, y0 + 20);
+    ctx.fillText(`• Ağırlık Merkezi (CoG): X ${Math.round(m.cog.x * 100)} cm, Z ${Math.round(m.cog.z * 100)} cm.`, cardX + 16, y0 + 40);
+    ctx.fillText('• Boş alanlar için sabitleme (lashing) ve hava yastığı önerilir.', cardX + 16, y0 + 60);
+  });
+
+  // Card 6: ÜSTTEN GÖRÜNÜM (2D YERLEŞİM PLANI)
+  const planH = sbY + sbH - cy - 14;
+  drawRoundedRect(ctx, cardX, cy, cardW, planH, 11);
+  ctx.fillStyle = 'rgba(7, 15, 28, 0.9)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '800 14px Inter, system-ui, sans-serif';
+  ctx.fillText('ÜSTTEN GÖRÜNÜM (2D YERLEŞİM PLANI)', cardX + cardW / 2, cy + 24);
+
+  const bx = cardX + 46;
+  const by = cy + 52;
+  const bw = cardW - 92;
+  const bh = planH - 86;
+  const scX = bw / m.container.length_cm;
+  const scY = bh / m.container.width_cm;
+
+  // Container outline
+  drawRoundedRect(ctx, bx, by, bw, bh, 4);
+  ctx.fillStyle = '#0b1526';
+  ctx.fill();
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Pallets inside 2D plan
+  for (const s of m.slots) {
+    const cnt = m.slot_contents[s.slot_idx] || 0;
+    const xStart = s.x * 100 + m.container.length_cm / 2 - m.pallet_l_cm / 2;
+    const zStart = s.z * 100 + m.container.width_cm / 2 - m.pallet_w_cm / 2;
+    const rx = bx + xStart * scX;
+    const ry = by + zStart * scY;
+    const rw = m.pallet_l_cm * scX;
+    const rh = m.pallet_w_cm * scY;
+
+    drawRoundedRect(ctx, rx + 1, ry + 1, Math.max(4, rw - 2), Math.max(4, rh - 2), 3);
+    ctx.fillStyle = cnt > 0 ? '#d8ad78' : 'rgba(15, 23, 42, 0.55)';
+    ctx.fill();
+    ctx.strokeStyle = cnt > 0 ? '#f59e0b' : 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    if (rw > 36 && rh > 20) {
+      ctx.fillStyle = cnt > 0 ? '#1c1917' : '#64748b';
+      ctx.font = '800 12px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${st.pL} × ${st.pW} cm`, rx + rw / 2, ry + rh / 2 + 4);
+    }
+  }
+
+  // 2D Blueprint Dimension labels
+  ctx.fillStyle = '#bae6fd';
+  ctx.font = '700 13px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${st.L} cm`, bx + bw / 2, by - 8);
+  ctx.fillText(`${st.usedLenCm} cm`, bx + (st.usedLenCm * scX) / 2, by + bh + 18);
+  if (st.remLenCm > 0) {
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(
+      `Kalan: ${st.remLenCm} cm`,
+      bx + st.usedLenCm * scX + (bw - st.usedLenCm * scX) / 2,
+      by + bh + 18,
+    );
+  }
+  ctx.fillStyle = '#bae6fd';
+  ctx.fillText(`${st.W} cm`, bx + bw + 24, by + bh / 2 + 4);
+
+  return canvas.toDataURL('image/png');
 }
 
 export function downloadFile(filename: string, content: string, mimeType: string): void {
