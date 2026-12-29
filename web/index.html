@@ -29,96 +29,116 @@
       <button id="closeLeftBtn" class="close-drawer-btn" aria-label="Kapat">✕</button>
     </div>
 
-    <!-- Active Config Snapshot Strip (Always visible, zero clutter) -->
+    <!-- Active Config Snapshot Strip (Clickable quick-jump pills) -->
     <div class="ux-summary-strip">
-      <span id="uxSumVehicle" class="ux-pill ux-pill-sky">🚛 20' DC</span>
-      <span id="uxSumBox" class="ux-pill">📦 240×90×50</span>
-      <span id="uxSumStack" class="ux-pill ux-pill-emerald">3'lü</span>
-      <span id="uxSumOrient" class="ux-pill">Boyuna</span>
+      <button type="button" id="uxSumVehicle" class="ux-pill ux-pill-sky" data-jump-ltab="vehicle" title="Araç & Adet sekmesine git">🚛 20' DC</button>
+      <button type="button" id="uxSumBox" class="ux-pill" data-jump-ltab="cargo" title="Koli ölçüsü sekmesine git">📦 240×90×50</button>
+      <button type="button" id="uxSumStack" class="ux-pill ux-pill-emerald" data-jump-ltab="cargo" title="İstif katı sekmesine git">3'lü</button>
+      <button type="button" id="uxSumOrient" class="ux-pill" data-jump-ltab="cargo" title="Palet yönü sekmesine git">Boyuna</button>
     </div>
 
-    <!-- 4-Tab Smart Navigation -->
-    <nav class="ux-tabs" id="leftPanelTabs" role="tablist">
+    <!-- 3-Tab Calm Smart Navigation -->
+    <nav class="ux-tabs ux-tabs-3" id="leftPanelTabs" role="tablist">
       <button class="ux-tab active" data-ltab="vehicle" role="tab">
         <span class="ux-tab-ic">🚛</span>
-        <span>Araç</span>
+        <span>Araç &amp; Adet</span>
       </button>
       <button class="ux-tab" data-ltab="cargo" role="tab">
         <span class="ux-tab-ic">📦</span>
-        <span>Yük &amp; Koli</span>
+        <span>Koli &amp; İstif</span>
       </button>
       <button class="ux-tab" data-ltab="scenario" role="tab">
         <span class="ux-tab-ic">⚙️</span>
         <span>Senaryo</span>
       </button>
-      <button class="ux-tab" data-ltab="scene" role="tab">
-        <span class="ux-tab-ic">👁️</span>
-        <span>Sahne</span>
-      </button>
     </nav>
 
     <div class="sidebar-scroll">
-      <!-- TAB 1: ARAÇ & KONTEYNER -->
+      <!-- TAB 1: ARAÇ & ADET (Zero clutter: closed vehicle picker drawer by default) -->
       <div class="ux-tab-pane active" data-lpane="vehicle">
         <section class="liquid-card card-section">
-          <div class="row-between">
+          <div class="row-between" style="margin-bottom:6px">
             <label class="section-label">
               <span class="dot dot-sky"></span>
-              Araç &amp; Konteyner Seçimi
+              Seçili Araç / Konteyner
             </label>
             <span class="badge-emerald-xs">15 Şablon</span>
           </div>
-          <p class="ux-helper">Yükleme yapacağınız konteyner veya kamyon/tır tipini seçin; iç ölçüler otomatik güncellenir.</p>
 
-          <div class="cat-tabs" id="vehicleCatTabs">
-            <button data-cat="all" class="cat-tab active">Tümü (15)</button>
-            <button data-cat="container" class="cat-tab">Konteyner (7)</button>
-            <button data-cat="truck" class="cat-tab">Kamyon &amp; Tır (8)</button>
+          <!-- Compact Active Vehicle Hero Card -->
+          <button type="button" id="toggleVehiclePickerBtn" class="active-vehicle-hero" aria-expanded="false">
+            <div class="avh-left">
+              <div id="avhIcon" class="avh-icon">📦</div>
+              <div class="avh-meta">
+                <div id="avhName" class="avh-name">20' Standart Konteyner (DC)</div>
+                <div id="avhDims" class="avh-dims">590 × 235 × 239 cm • 33.2 m³ • 28.2t</div>
+              </div>
+            </div>
+            <span id="avhChevron" class="avh-change">Değiştir ▾</span>
+          </button>
+
+          <!-- Collapsible Searchable Vehicle Picker Drawer (Hidden by default!) -->
+          <div id="vehiclePickerDrawer" class="vehicle-picker-drawer hidden">
+            <input
+              id="vehicleSearchInput"
+              type="search"
+              class="ux-search-input"
+              placeholder="🔍 Araç veya konteyner ara (örn: 40' HC, Tenteli)..."
+              autocomplete="off"
+            />
+            <div class="cat-tabs" id="vehicleCatTabs">
+              <button data-cat="all" class="cat-tab active">Tümü (15)</button>
+              <button data-cat="container" class="cat-tab">Konteyner (7)</button>
+              <button data-cat="truck" class="cat-tab">Kamyon &amp; Tır (8)</button>
+            </div>
+            <div class="vehicle-list ux-vehicle-list" id="containerBtns"></div>
           </div>
-
-          <div class="vehicle-list ux-vehicle-list" id="containerBtns"></div>
         </section>
 
-        <!-- Compact Quick Quantity right on Tab 1 for effortless flow -->
+        <!-- Smart Quantity & Live Capacity Card -->
         <section class="liquid-card card-section card-sky-border">
           <div class="row-between">
             <label class="section-label">
               <span class="dot dot-emerald"></span>
-              Hızlı Ürün Adedi
+              Yüklenecek Ürün Adedi
             </label>
             <span class="badge-emerald-xs">Sağa Yaslı • 0 Boşluk</span>
           </div>
+          <p class="ux-helper">Adedi değiştirin; sistem arkadan öne ve sağdan sola otomatik istifler.</p>
+
           <div class="stepper-row">
-            <button id="btnMinus" class="stepper-btn stepper-minus">−</button>
+            <button id="btnMinus" class="stepper-btn stepper-minus" title="1 ürün çıkar">−</button>
             <div class="qty-wrap">
               <input id="qtyInput" type="number" min="0" max="64" value="6" class="qty-input" />
               <span class="qty-unit">ADET</span>
             </div>
-            <button id="btnPlus" class="stepper-btn stepper-plus">+</button>
+            <button id="btnPlus" class="stepper-btn stepper-plus" title="1 ürün ekle">+</button>
           </div>
+
+          <!-- Live Capacity Progress Bar -->
+          <div class="ux-cap-meter">
+            <div class="ux-cap-track"><div id="qtyCapBarFill" class="ux-cap-fill" style="width:50%"></div></div>
+            <div id="qtyCapText" class="ux-cap-text">6 / 12 ekipman • 2 / 4 palet dolu</div>
+          </div>
+
           <div class="grid-5" id="presetChips">
             <button data-qty="1" class="preset-chip">1</button>
-            <button data-qty="2" class="preset-chip">2</button>
             <button data-qty="3" class="preset-chip">3</button>
-            <button data-qty="4" class="preset-chip">4</button>
             <button data-qty="6" class="preset-chip active">6</button>
-            <button data-qty="8" class="preset-chip">8</button>
-            <button data-qty="10" class="preset-chip">10</button>
+            <button data-qty="9" class="preset-chip">9</button>
             <button data-qty="12" class="preset-chip">12</button>
-            <button data-qty="20" class="preset-chip">20</button>
-            <button data-qty="30" class="preset-chip">30</button>
           </div>
         </section>
       </div>
 
-      <!-- TAB 2: YÜK, KOLİ, İSTİF & YÖN -->
+      <!-- TAB 2: KOLİ, İSTİF & PALET YÖNÜ -->
       <div class="ux-tab-pane" data-lpane="cargo">
         <section class="liquid-card card-section">
           <div class="row-between" style="margin-bottom:4px">
-            <label class="section-label"><span class="dot dot-sky"></span>Koli / Paket Ölçüsü</label>
+            <label class="section-label"><span class="dot dot-sky"></span>Koli / Paket Standardı</label>
             <span id="activeBoxBadge" class="mini-muted">240×90×50 cm</span>
           </div>
-          <p class="ux-helper">Standart veya 230×72×40 cm kompakt ölçüyü seçin ya da sihirbazla özel paket tanımlayın.</p>
+          <p class="ux-helper">Hazır ölçülerden birini seçin veya özel paket ölçülerinizi sihirbazla tanımlayın.</p>
           <div class="grid-2" style="margin-bottom:8px">
             <button id="boxPresetStdBtn" class="access-btn active-sky">
               📦 Standart
@@ -132,72 +152,78 @@
           <button id="btnOpenBoxWizard" class="btn-wizard">🧙 Özel Koli / Paket Sihirbazı</button>
         </section>
 
-        <section class="liquid-card card-section">
-          <div class="row-between" style="margin-bottom:4px">
-            <label class="section-label"><span class="dot dot-emerald"></span>İstif Kat Sayısı (3 / 4 / 5)</label>
-            <span id="stackHeightBadge" class="mini-muted">165 cm</span>
+        <!-- Collapsible Accordion: Stack Height (Open by default) -->
+        <details class="liquid-card ux-acc" open>
+          <summary class="ux-acc-head">
+            <span class="ux-acc-title"><span class="dot dot-emerald"></span>İstif Kat Sayısı (3 / 4 / 5)</span>
+            <span id="stackHeightBadge" class="ux-acc-pill">165 / 239 cm</span>
+          </summary>
+          <div class="ux-acc-body">
+            <p class="ux-helper">Bir palette üst üste konulacak maksimum koli sayısı. Tavan aşılırsa anında uyarır.</p>
+            <div class="grid-3" id="stackModeGroup">
+              <button id="stack3Btn" data-stack="3" class="access-btn active-sky">
+                3'lü İstif
+                <div id="stack3Sub" class="access-sub">165 cm</div>
+              </button>
+              <button id="stack4Btn" data-stack="4" class="access-btn">
+                4'lü İstif
+                <div id="stack4Sub" class="access-sub">215 cm</div>
+              </button>
+              <button id="stack5Btn" data-stack="5" class="access-btn">
+                5'li İstif
+                <div id="stack5Sub" class="access-sub">265 cm</div>
+              </button>
+            </div>
+            <p id="stackRulePreview" class="toggle-sub" style="margin-top:6px">Kural: <strong class="text-sky">Maks 3/palet</strong> (165 cm)</p>
           </div>
-          <p class="ux-helper">Her palette üst üste dizilecek maksimum koli sayısı. Tavan aşılırsa otomatik uyarı verilir.</p>
-          <div class="grid-3" id="stackModeGroup">
-            <button id="stack3Btn" data-stack="3" class="access-btn active-sky">
-              3'lü İstif
-              <div id="stack3Sub" class="access-sub">165 cm</div>
-            </button>
-            <button id="stack4Btn" data-stack="4" class="access-btn">
-              4'lü İstif
-              <div id="stack4Sub" class="access-sub">215 cm</div>
-            </button>
-            <button id="stack5Btn" data-stack="5" class="access-btn">
-              5'li İstif
-              <div id="stack5Sub" class="access-sub">265 cm</div>
-            </button>
-          </div>
-          <p id="stackRulePreview" class="toggle-sub" style="margin-top:6px">Kural: <strong class="text-sky">Maks 3/palet</strong> (165 cm)</p>
-        </section>
+        </details>
 
-        <section class="liquid-card card-section">
-          <div class="row-between" style="margin-bottom:4px">
-            <label class="section-label"><span class="dot dot-amber"></span>Palet Yönü (90° Çevirme)</label>
-            <span id="orientHint" class="mini-muted">Tüm Araçlarda Aktif</span>
+        <!-- Collapsible Accordion: 90° Pallet Orientation (Closed by default for clean focus) -->
+        <details class="liquid-card ux-acc">
+          <summary class="ux-acc-head">
+            <span class="ux-acc-title"><span class="dot dot-amber"></span>Palet Yönü (90° Çevirme)</span>
+            <span id="orientHint" class="ux-acc-pill">Boyuna</span>
+          </summary>
+          <div class="ux-acc-body">
+            <p class="ux-helper">Paletleri aracın içine boyuna veya 90° enine döndürerek yerleştirin.</p>
+            <div class="grid-2">
+              <button id="orientLengthBtn" class="access-btn active-sky">
+                ↕ Boyuna
+                <div id="orientLengthSub" class="access-sub">240 × 90 cm</div>
+              </button>
+              <button id="orientCrossBtn" class="access-btn">
+                ↔ Enine 90°
+                <div id="orientCrossSub" class="access-sub">90 × 240 cm</div>
+              </button>
+            </div>
           </div>
-          <p class="ux-helper">Paletleri boyuna veya 90° enine yerleştirin; genişlik sınırı aşılırsa anlık uyarı görürsünüz.</p>
-          <div class="grid-2">
-            <button id="orientLengthBtn" class="access-btn active-sky">
-              ↕ Boyuna
-              <div id="orientLengthSub" class="access-sub">240 × 90 cm</div>
-            </button>
-            <button id="orientCrossBtn" class="access-btn">
-              ↔ Enine 90°
-              <div id="orientCrossSub" class="access-sub">90 × 240 cm</div>
-            </button>
-          </div>
-        </section>
+        </details>
       </div>
 
-      <!-- TAB 3: ERİŞİM SENARYOSU & FORKLİFT -->
+      <!-- TAB 3: SENARYO, FORKLİFT & SAHNE (Progressive disclosure accordions) -->
       <div class="ux-tab-pane" data-lpane="scenario">
         <section class="liquid-card card-section">
-          <label class="section-label" style="margin-bottom:4px"><span class="dot dot-sky"></span>Erişim &amp; Blokaj Senaryosu</label>
-          <p class="ux-helper">Aracın yükleme kapısı tipine göre forkliftin blokaj durumunda nasıl davranacağını belirleyin.</p>
+          <label class="section-label" style="margin-bottom:4px"><span class="dot dot-sky"></span>Yükleme Kapısı &amp; Blokaj</label>
+          <p class="ux-helper">Aracın kasa tipine göre önde palet varken arkaya nasıl erişileceğini seçin.</p>
           <div class="grid-3">
             <button id="accessClosedBtn" class="access-btn active-sky">
               🔒 Kapalı
-              <div class="access-sub">Çıkar→Geri Tak</div>
+              <div class="access-sub">Çıkar→Tak</div>
             </button>
             <button id="accessTenteliBtn" class="access-btn">
               🎪 Tenteli
-              <div class="access-sub">Perde→Yandan</div>
+              <div class="access-sub">Yandan</div>
             </button>
             <button id="accessOpenBtn" class="access-btn">
-              🚚 Açık Kasa
-              <div class="access-sub">Serbest Yan</div>
+              🚚 Açık
+              <div class="access-sub">Serbest</div>
             </button>
           </div>
           <div id="accessScenarioInfo" class="scenario-info-card">
             <div class="scenario-info-title">🔒 Kapalı Kasa — 3 Aşamalı Blokaj Senaryosu</div>
             <p class="scenario-info-desc">
-              Arka palete ürün eklendiğinde önde başka palet varsa forklift <strong>1)</strong> öndeki paleti dışarı çıkarır,
-              <strong>2)</strong> arka palete yüklemeyi yapar, <strong>3)</strong> öndeki paleti geri yerleştirir.
+              Arka palete ürün eklendiğinde önde palet varsa forklift <strong>1)</strong> öndekini dışarı alır,
+              <strong>2)</strong> arkaya yükler, <strong>3)</strong> öndekini geri koyar.
             </p>
           </div>
           <button id="btnDemoBlocker" class="btn-demo" style="margin-top:8px">
@@ -205,59 +231,68 @@
           </button>
         </section>
 
-        <section class="liquid-card card-section">
-          <div class="toggle-row divider-bottom">
-            <div>
-              <div class="toggle-title text-amber">🚜 Forklift Animasyonu</div>
-              <p id="engineModeSub" class="toggle-sub">Kapalı: Hızlı Yerleşim (İsteğe bağlı açılır)</p>
+        <!-- Collapsible Accordion: Forklift Animation (Closed by default) -->
+        <details class="liquid-card ux-acc">
+          <summary class="ux-acc-head">
+            <span class="ux-acc-title"><span class="dot dot-amber"></span>Forklift Animasyonu</span>
+            <span id="accForkliftPill" class="ux-acc-pill">Kapalı</span>
+          </summary>
+          <div class="ux-acc-body">
+            <div class="toggle-row divider-bottom">
+              <div>
+                <div class="toggle-title text-amber">🚜 3D Forklift Aktif</div>
+                <p id="engineModeSub" class="toggle-sub">Kapalı: Hızlı Yerleşim (İsteğe bağlı açılır)</p>
+              </div>
+              <button id="toggleForkliftBtn" role="switch" aria-checked="false" class="switch-track">
+                <div id="toggleForkliftThumb" class="switch-thumb"></div>
+              </button>
             </div>
-            <button id="toggleForkliftBtn" role="switch" aria-checked="false" class="switch-track">
-              <div id="toggleForkliftThumb" class="switch-thumb"></div>
-            </button>
-          </div>
-          <div class="row-between">
-            <span class="sub-caption-inline">Animasyon Hızı</span>
-            <div class="speed-group">
-              <button data-speed="0.55" class="speed-btn">0.5x</button>
-              <button data-speed="1.0" class="speed-btn active">1x Akıcı</button>
-              <button data-speed="1.6" class="speed-btn">1.6x</button>
+            <div class="row-between">
+              <span class="sub-caption-inline">Animasyon Hızı</span>
+              <div class="speed-group">
+                <button data-speed="0.55" class="speed-btn">0.5x</button>
+                <button data-speed="1.0" class="speed-btn active">1x Akıcı</button>
+                <button data-speed="1.6" class="speed-btn">1.6x</button>
+              </div>
             </div>
           </div>
-        </section>
-      </div>
+        </details>
 
-      <!-- TAB 4: GÖRSEL KATMANLAR & SAHNE -->
-      <div class="ux-tab-pane" data-lpane="scene">
-        <section class="liquid-card card-section">
-          <label class="section-label" style="margin-bottom:4px"><span class="dot dot-emerald"></span>Görsel Katmanlar &amp; Tema</label>
-          <p class="ux-helper">3D sahnedeki teknik katmanları, şeffaf X-Ray görünümünü ve gün ışığı temasını yönetin.</p>
-          <div class="grid-2 layer-grid">
-            <label class="layer-check">
-              <span>Kapı / Tente Açık</span>
-              <input id="toggleDoors" type="checkbox" checked />
-            </label>
-            <label class="layer-check">
-              <span>X-Ray Şeffaf</span>
-              <input id="toggleXray" type="checkbox" checked />
-            </label>
-            <label class="layer-check">
-              <span>Hava Yastığı</span>
-              <input id="toggleDunnage" type="checkbox" />
-            </label>
-            <label class="layer-check">
-              <span>3D CoG Küre</span>
-              <input id="toggleCoG" type="checkbox" checked />
-            </label>
-            <label class="layer-check">
-              <span>Ölçü &amp; Etiket</span>
-              <input id="toggleDims" type="checkbox" checked />
-            </label>
-            <label class="layer-check">
-              <span>Aydınlık Sahne</span>
-              <input id="toggleLightTheme" type="checkbox" />
-            </label>
+        <!-- Collapsible Accordion: 3D Visual Layers & Theme (Closed by default) -->
+        <details class="liquid-card ux-acc">
+          <summary class="ux-acc-head">
+            <span class="ux-acc-title"><span class="dot dot-emerald"></span>Görsel Katmanlar &amp; Tema</span>
+            <span class="ux-acc-pill">X-Ray • CoG</span>
+          </summary>
+          <div class="ux-acc-body">
+            <div class="grid-2 layer-grid">
+              <label class="layer-check">
+                <span>Kapı / Tente</span>
+                <input id="toggleDoors" type="checkbox" checked />
+              </label>
+              <label class="layer-check">
+                <span>X-Ray Şeffaf</span>
+                <input id="toggleXray" type="checkbox" checked />
+              </label>
+              <label class="layer-check">
+                <span>Hava Yastığı</span>
+                <input id="toggleDunnage" type="checkbox" />
+              </label>
+              <label class="layer-check">
+                <span>3D CoG Küre</span>
+                <input id="toggleCoG" type="checkbox" checked />
+              </label>
+              <label class="layer-check">
+                <span>Ölçü &amp; Etiket</span>
+                <input id="toggleDims" type="checkbox" checked />
+              </label>
+              <label class="layer-check">
+                <span>Aydınlık Sahne</span>
+                <input id="toggleLightTheme" type="checkbox" />
+              </label>
+            </div>
           </div>
-        </section>
+        </details>
       </div>
     </div>
 
@@ -403,28 +438,24 @@
       </div>
     </div>
 
-    <!-- 4-Tab Smart Telemetry Navigation -->
-    <nav class="ux-tabs" id="rightPanelTabs" role="tablist">
+    <!-- 3-Tab Calm Telemetry Navigation -->
+    <nav class="ux-tabs ux-tabs-3" id="rightPanelTabs" role="tablist">
       <button class="ux-tab active" data-rtab="summary" role="tab">
         <span class="ux-tab-ic">📊</span>
         <span>Özet</span>
       </button>
       <button class="ux-tab" data-rtab="map" role="tab">
         <span class="ux-tab-ic">🗺️</span>
-        <span>2D &amp; CoG</span>
-      </button>
-      <button class="ux-tab" data-rtab="pallets" role="tab">
-        <span class="ux-tab-ic">📋</span>
-        <span>Paletler</span>
+        <span>Plan &amp; Palet</span>
       </button>
       <button class="ux-tab" data-rtab="export" role="tab">
         <span class="ux-tab-ic">📄</span>
-        <span>Rapor</span>
+        <span>Rapor İndir</span>
       </button>
     </nav>
 
     <div class="sidebar-scroll">
-      <!-- RTAB 1: ÖZET & VERİMLİLİK -->
+      <!-- RTAB 1: ÖZET & AKILLI AKORDEONLAR (Zero clutter by default!) -->
       <div class="ux-tab-pane active" data-rpane="summary">
         <section class="liquid-card card-section">
           <div class="row-between" style="margin-bottom:8px">
@@ -436,7 +467,7 @@
           </div>
 
           <div class="grid-3 rings-grid">
-            <div class="liquid-tile ring-tile">
+            <div class="liquid-tile ring-tile" title="Konteyner/araç toplam iç hacminin doluluk oranı">
               <svg class="ring-svg" viewBox="0 0 44 44">
                 <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="4" />
                 <circle id="ringVol" cx="22" cy="22" r="18" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="90" />
@@ -444,7 +475,7 @@
               <div id="ringVolText" class="ring-val text-amber">21.5%</div>
               <div class="ring-label">Hacim</div>
             </div>
-            <div class="liquid-tile ring-tile">
+            <div class="liquid-tile ring-tile" title="Araç taban alanının paletlerle kaplanma oranı">
               <svg class="ring-svg" viewBox="0 0 44 44">
                 <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="4" />
                 <circle id="ringFloor" cx="22" cy="22" r="18" fill="none" stroke="#10b981" stroke-width="4" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="78" />
@@ -452,7 +483,7 @@
               <div id="ringFloorText" class="ring-val text-emerald">31.1%</div>
               <div class="ring-label">Taban</div>
             </div>
-            <div class="liquid-tile ring-tile">
+            <div class="liquid-tile ring-tile" title="Aracın maksimum taşıma tonajına göre yük yüzdesi">
               <svg class="ring-svg" viewBox="0 0 44 44">
                 <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="4" />
                 <circle id="ringPayload" cx="22" cy="22" r="18" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="110" />
@@ -461,61 +492,9 @@
               <div class="ring-label">Yük Limiti</div>
             </div>
           </div>
-
-          <div class="grid-2" style="gap:8px;margin-top:8px">
-            <div class="liquid-tile kpi-tile">
-              <div class="kpi-label">Kalan Kapasite</div>
-              <div id="rtRemCap" class="kpi-med text-amber">+6 ekipman</div>
-              <div id="rtGrossVol" class="kpi-sub">7.13 m³ dolu</div>
-            </div>
-            <div class="liquid-tile kpi-tile">
-              <div class="kpi-label">Ağırlık Kırılımı</div>
-              <div class="kpi-sub" style="margin-top:4px">Net: <strong id="rtNetKg">570</strong> kg</div>
-              <div class="kpi-sub">Dara: <strong id="rtTareKg" class="text-amber">50</strong> kg</div>
-            </div>
-          </div>
-
-          <div class="liquid-tile clearance-strip" style="margin-top:8px">
-            <div class="clearance-cell">
-              <span class="cl-lbl">Ön/Arka</span>
-              <strong id="clFrontBack" class="cl-val">110 cm</strong>
-            </div>
-            <div class="clearance-cell">
-              <span class="cl-lbl">Sol Yan</span>
-              <strong id="clSide" class="cl-val text-sky">55 cm</strong>
-            </div>
-            <div class="clearance-cell">
-              <span class="cl-lbl">Tavan</span>
-              <strong id="clRoof" class="cl-val text-emerald">74 cm</strong>
-            </div>
-          </div>
-
-          <div class="grid-2 divider-top weight-grid">
-            <div class="weight-box">
-              <span class="weight-label">1 Ekipman</span>
-              <div class="weight-input-wrap">
-                <input id="unitWeightInput" type="number" min="20" max="500" value="95" class="weight-input text-sky" />
-                <span class="weight-unit">kg</span>
-              </div>
-            </div>
-            <div class="weight-box">
-              <span class="weight-label">1 Palet</span>
-              <div class="weight-input-wrap">
-                <input id="palletWeightInput" type="number" min="5" max="100" value="25" class="weight-input text-amber" />
-                <span class="weight-unit">kg</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="stack-xs">
-            <div class="row-between text-xs-muted">
-              <span id="rtOrientSummary">Palet: 240×90 cm (Boyuna)</span>
-              <span id="rtStackSummary" class="text-sky font-bold">3 + 3</span>
-            </div>
-            <div id="stackDistBar" class="stack-dist-bar"></div>
-          </div>
         </section>
 
+        <!-- Smart Logistics Assistant (Always crisp & actionable) -->
         <section class="liquid-card card-section">
           <div class="row-between" style="margin-bottom:6px">
             <span class="section-label-sky">Akıllı Lojistik Asistanı</span>
@@ -523,16 +502,95 @@
           </div>
           <div id="smartAdvisoryList" class="advisory-list"></div>
         </section>
+
+        <!-- Collapsible Accordion 1: Clearances & Remaining Capacity (Closed by default!) -->
+        <details class="liquid-card ux-acc">
+          <summary class="ux-acc-head">
+            <span class="ux-acc-title"><span class="dot dot-sky"></span>Kalan Boşluk &amp; Kapasite</span>
+            <span id="accClearancePill" class="ux-acc-pill">110 / 55 / 74 cm</span>
+          </summary>
+          <div class="ux-acc-body">
+            <div class="liquid-tile clearance-strip">
+              <div class="clearance-cell">
+                <span class="cl-lbl">Ön/Arka</span>
+                <strong id="clFrontBack" class="cl-val">110 cm</strong>
+              </div>
+              <div class="clearance-cell">
+                <span class="cl-lbl">Sol Yan</span>
+                <strong id="clSide" class="cl-val text-sky">55 cm</strong>
+              </div>
+              <div class="clearance-cell">
+                <span class="cl-lbl">Tavan</span>
+                <strong id="clRoof" class="cl-val text-emerald">74 cm</strong>
+              </div>
+            </div>
+            <div class="grid-2" style="gap:8px;margin-top:8px">
+              <div class="liquid-tile kpi-tile">
+                <div class="kpi-label">Kalan Kapasite</div>
+                <div id="rtRemCap" class="kpi-med text-amber">+6 ekipman</div>
+                <div id="rtGrossVol" class="kpi-sub">7.13 m³ dolu</div>
+              </div>
+              <div class="liquid-tile kpi-tile">
+                <div class="kpi-label">Ağırlık Kırılımı</div>
+                <div class="kpi-sub" style="margin-top:4px">Net: <strong id="rtNetKg">570</strong> kg</div>
+                <div class="kpi-sub">Dara: <strong id="rtTareKg" class="text-amber">50</strong> kg</div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- Collapsible Accordion 2: Weight Settings (Closed by default!) -->
+        <details class="liquid-card ux-acc">
+          <summary class="ux-acc-head">
+            <span class="ux-acc-title"><span class="dot dot-amber"></span>Birim Ağırlık Ayarları</span>
+            <span id="accWeightPill" class="ux-acc-pill">95 kg • 25 kg</span>
+          </summary>
+          <div class="ux-acc-body">
+            <p class="ux-helper">Tek ekipman ve boş EUR palet ağırlığını değiştirerek brüt yükü canlı hesaplayın.</p>
+            <div class="grid-2 weight-grid" style="margin-top:4px;padding-top:0;border-top:none">
+              <div class="weight-box">
+                <span class="weight-label">1 Ekipman</span>
+                <div class="weight-input-wrap">
+                  <input id="unitWeightInput" type="number" min="20" max="500" value="95" class="weight-input text-sky" />
+                  <span class="weight-unit">kg</span>
+                </div>
+              </div>
+              <div class="weight-box">
+                <span class="weight-label">1 Palet</span>
+                <div class="weight-input-wrap">
+                  <input id="palletWeightInput" type="number" min="5" max="100" value="25" class="weight-input text-amber" />
+                  <span class="weight-unit">kg</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- Collapsible Accordion 3: Pallet Distribution Bar (Closed by default!) -->
+        <details class="liquid-card ux-acc">
+          <summary class="ux-acc-head">
+            <span class="ux-acc-title"><span class="dot dot-emerald"></span>Palet Dağılım Özeti</span>
+            <span id="rtStackSummary" class="ux-acc-pill">3 + 3</span>
+          </summary>
+          <div class="ux-acc-body">
+            <div class="stack-xs">
+              <div class="row-between text-xs-muted">
+                <span id="rtOrientSummary">Palet: 240×90 cm (Boyuna)</span>
+              </div>
+              <div id="stackDistBar" class="stack-dist-bar"></div>
+            </div>
+          </div>
+        </details>
       </div>
 
-      <!-- RTAB 2: PIXIJS 2D HARİTA & AĞIRLIK MERKEZİ -->
+      <!-- RTAB 2: 2D HARİTA, CoG & PALET LİSTESİ -->
       <div class="ux-tab-pane" data-rpane="map">
         <section class="liquid-card card-section">
           <div class="row-between" style="margin-bottom:4px">
-            <span class="section-label-sky">İnteraktif 2D Kuşbakışı Harita</span>
+            <span class="section-label-sky">2D Kuşbakışı Yerleşim Haritası</span>
             <button id="btnResetManualSide" class="reset-link hidden">Otomatiğe Sıfırla</button>
           </div>
-          <p class="ux-helper">Paletleri harita üzerinde sürükleyip bırakarak manuel olarak yer değiştirebilirsiniz.</p>
+          <p class="ux-helper">Paletleri sürükleyip bırakarak manuel olarak yer değiştirebilirsiniz.</p>
 
           <div class="liquid-tile map2d-box">
             <div class="row-between map2d-header">
@@ -547,58 +605,62 @@
             </div>
             <div id="pixiMapHost" class="pixi-map-host"></div>
           </div>
+        </section>
 
-          <div class="liquid-tile cog-box" style="margin-top:10px">
-            <div class="row-between">
-              <span class="cog-heading">AĞIRLIK MERKEZİ (CoG)</span>
-              <span id="cogCoordsText" class="cog-mono">X:0cm • Z:0cm</span>
-            </div>
-            <div>
-              <div class="row-between cog-axis-labels">
-                <span>Arka (-X)</span>
-                <span id="cogXLabel" class="text-sky font-bold">Dengeli</span>
-                <span>Kapı (+X)</span>
+        <!-- Collapsible CoG Meter -->
+        <details class="liquid-card ux-acc">
+          <summary class="ux-acc-head">
+            <span class="ux-acc-title"><span class="dot dot-sky"></span>Ağırlık Merkezi (CoG)</span>
+            <span id="cogCoordsText" class="ux-acc-pill">X:0cm • Z:0cm</span>
+          </summary>
+          <div class="ux-acc-body">
+            <div class="liquid-tile cog-box">
+              <div>
+                <div class="row-between cog-axis-labels">
+                  <span>Arka (-X)</span>
+                  <span id="cogXLabel" class="text-sky font-bold">Dengeli</span>
+                  <span>Kapı (+X)</span>
+                </div>
+                <div class="cog-track">
+                  <div class="cog-center-line"></div>
+                  <div id="cogXDot" class="cog-dot cog-dot-sky" style="left: 50%"></div>
+                </div>
               </div>
-              <div class="cog-track">
-                <div class="cog-center-line"></div>
-                <div id="cogXDot" class="cog-dot cog-dot-sky" style="left: 50%"></div>
-              </div>
-            </div>
-            <div>
-              <div class="row-between cog-axis-labels">
-                <span>Sol (+Z)</span>
-                <span id="cogZLabel" class="text-emerald font-bold">Dengeli</span>
-                <span>Sağ (-Z)</span>
-              </div>
-              <div class="cog-track">
-                <div class="cog-center-line"></div>
-                <div id="cogZDot" class="cog-dot cog-dot-emerald" style="left: 50%"></div>
+              <div>
+                <div class="row-between cog-axis-labels">
+                  <span>Sol (+Z)</span>
+                  <span id="cogZLabel" class="text-emerald font-bold">Dengeli</span>
+                  <span>Sağ (-Z)</span>
+                </div>
+                <div class="cog-track">
+                  <div class="cog-center-line"></div>
+                  <div id="cogZDot" class="cog-dot cog-dot-emerald" style="left: 50%"></div>
+                </div>
               </div>
             </div>
           </div>
-        </section>
-      </div>
+        </details>
 
-      <!-- RTAB 3: İNTERAKTİF PALET ENVANTERİ -->
-      <div class="ux-tab-pane" data-rpane="pallets">
-        <section class="liquid-card card-section">
-          <div class="row-between" style="margin-bottom:4px">
-            <span class="section-label-sky">Yüklü Palet Envanteri</span>
-            <span class="mini-muted">3D Odaklamak için tıklayın</span>
+        <!-- Collapsible Pallet Inventory -->
+        <details class="liquid-card ux-acc" open>
+          <summary class="ux-acc-head">
+            <span class="ux-acc-title"><span class="dot dot-emerald"></span>Yüklü Palet Sırası</span>
+            <span id="accPalletsPill" class="ux-acc-pill">3D Odakla</span>
+          </summary>
+          <div class="ux-acc-body">
+            <div id="palletList" class="pallet-list"></div>
           </div>
-          <p class="ux-helper">Her paletin sıra numarası, koli adedi, ölçüsü ve brüt ağırlığını tek tıkla inceleyin.</p>
-          <div id="palletList" class="pallet-list"></div>
-        </section>
+        </details>
       </div>
 
-      <!-- RTAB 4: RAPOR & İNDİRME MERKEZİ (PDF / PNG / HTML) -->
+      <!-- RTAB 3: RAPOR & İNDİRME MERKEZİ (PDF / PNG / HTML) -->
       <div class="ux-tab-pane" data-rpane="export">
         <section class="liquid-card card-section card-sky-border">
           <label class="section-label" style="margin-bottom:4px"><span class="dot dot-amber"></span>Yükleme Planı Rapor Merkezi</label>
-          <p class="ux-helper">İzometrik konteyner içi yerleşim, tüm teknik ölçüler ve adım adım yükleme talimatını 3 formatta indirin.</p>
+          <p class="ux-helper">İzometrik konteyner kesiti, tüm ürün/palet ölçüleri ve adım adım yükleme talimatını indirin.</p>
 
           <div class="stack-sm">
-            <button id="btnPreviewReport" class="btn-report-gold">📊 Rapor Şablonunu Canlı Önizle</button>
+            <button id="btnPreviewReport" class="btn-report-gold">📊 Raporu Canlı Önizle</button>
             <button id="btnDownloadReportPdf" class="btn-primary">📄 PDF Rapor İndir (.pdf)</button>
             <div class="grid-2">
               <button id="btnDownloadSnapshotPng" class="btn-report-sub">🖼️ PNG Poster (.png)</button>

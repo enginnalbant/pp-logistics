@@ -23,6 +23,7 @@ export class SimUI {
   private dragModeEnabled = true;
   private rightPanelOpen = true;
   private vehicleFilter: 'all' | 'container' | 'truck' = 'all';
+  private vehicleSearchQuery = '';
   private catalog: ContainerSpec[] = [];
   private lastMetrics: MetricsSnapshot | null = null;
   private lastFrame: FrameSnapshot | null = null;
@@ -47,15 +48,40 @@ export class SimUI {
     }
   }
 
+  private toggleVehiclePicker(forceOpen?: boolean): void {
+    const drawer = document.getElementById('vehiclePickerDrawer');
+    const btn = document.getElementById('toggleVehiclePickerBtn');
+    const chev = document.getElementById('avhChevron');
+    if (!drawer) return;
+    const isHidden = drawer.classList.contains('hidden');
+    const shouldOpen = forceOpen !== undefined ? forceOpen : isHidden;
+    drawer.classList.toggle('hidden', !shouldOpen);
+    if (btn) btn.setAttribute('aria-expanded', String(shouldOpen));
+    if (chev) chev.textContent = shouldOpen ? 'Kapat ▴' : 'Değiştir ▾';
+  }
+
   private renderVehicleCatalog(): void {
     const container = document.getElementById('containerBtns');
     if (!container) return;
     container.innerHTML = '';
 
     const activeKey = this.lastMetrics?.container.key ?? '20dc';
-    const filtered = this.catalog.filter(
-      (v) => this.vehicleFilter === 'all' || v.category === this.vehicleFilter,
-    );
+    const q = this.vehicleSearchQuery.trim().toLocaleLowerCase('tr-TR');
+    const filtered = this.catalog.filter((v) => {
+      const catOk = this.vehicleFilter === 'all' || v.category === this.vehicleFilter;
+      if (!catOk) return false;
+      if (!q) return true;
+      return (
+        v.name.toLocaleLowerCase('tr-TR').includes(q) ||
+        v.short.toLocaleLowerCase('tr-TR').includes(q) ||
+        v.body_style.toLocaleLowerCase('tr-TR').includes(q)
+      );
+    });
+
+    if (filtered.length === 0) {
+      container.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;font-size:11px;padding:12px">Aramanızla eşleşen araç bulunamadı.</div>';
+      return;
+    }
 
     for (const v of filtered) {
       const btn = document.createElement('button');
@@ -73,6 +99,8 @@ export class SimUI {
         const isLong = v.length_cm >= 800;
         this.threeScene.setCameraPreset('iso', isLong);
         this.updateCameraButtonStyles('iso');
+        // Auto-collapse picker drawer after choosing for calm UX
+        this.toggleVehiclePicker(false);
       });
       container.appendChild(btn);
     }
@@ -107,6 +135,28 @@ export class SimUI {
       const icon = document.getElementById('rightToggleIcon');
       if (icon) icon.textContent = this.rightPanelOpen ? '⇥' : '⇤';
       this.motion.toggleRightPanel(rightPn, this.rightPanelOpen, () => this.threeScene.resize());
+    });
+
+    // Vehicle picker drawer toggle & instant search
+    document.getElementById('toggleVehiclePickerBtn')?.addEventListener('click', () => {
+      this.toggleVehiclePicker();
+    });
+    document.getElementById('vehicleSearchInput')?.addEventListener('input', (e) => {
+      this.vehicleSearchQuery = (e.target as HTMLInputElement).value || '';
+      this.renderVehicleCatalog();
+    });
+
+    // Clickable top config summary pills jump directly to their tab
+    document.querySelectorAll<HTMLButtonElement>('[data-jump-ltab]').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        const target = pill.dataset.jumpLtab;
+        if (!target) return;
+        const tabBtn = document.querySelector<HTMLButtonElement>(`#leftPanelTabs [data-ltab="${target}"]`);
+        tabBtn?.click();
+        if (pill.id === 'uxSumVehicle') {
+          this.toggleVehiclePicker(true);
+        }
+      });
     });
 
     // Vehicle category filter tabs
@@ -590,6 +640,40 @@ export class SimUI {
     setText('rtTareKg', Math.round(m.total_tare_kg).toLocaleString('tr-TR'));
     setText('rtRemCap', `+${m.rem_cap} ekipman`);
     setText('rtGrossVol', `${m.total_gross_vol_m3.toFixed(2)} m³ dolu`);
+
+    // Sync Active Vehicle Hero Card (Progressive Disclosure)
+    const avhIcon = document.getElementById('avhIcon');
+    const avhName = document.getElementById('avhName');
+    const avhDims = document.getElementById('avhDims');
+    if (avhIcon) {
+      avhIcon.textContent =
+        m.container.category === 'container' ? '📦' : m.container.body_style === 'open_flatbed' ? '🚚' : '🚛';
+    }
+    if (avhName) avhName.textContent = m.container.name;
+    if (avhDims) {
+      avhDims.textContent = `${Math.round(m.container.length_cm)} × ${Math.round(m.container.width_cm)} × ${Math.round(m.container.height_cm)} cm • ${m.container.vol_m3} m³ • ${(m.container.max_kg / 1000).toFixed(1)}t`;
+    }
+
+    // Sync Live Capacity Progress Bar
+    const capFill = document.getElementById('qtyCapBarFill');
+    const capText = document.getElementById('qtyCapText');
+    const capPct = m.max_equip > 0 ? Math.min(100, Math.round((m.inside_boxes / m.max_equip) * 100)) : 0;
+    if (capFill) {
+      capFill.style.width = `${capPct}%`;
+      capFill.classList.toggle('is-full', capPct >= 100);
+    }
+    if (capText) {
+      capText.textContent = `${m.inside_boxes} / ${m.max_equip} ekipman • ${m.occupied.length} / ${m.max_pallets} palet (%${capPct})`;
+    }
+
+    // Sync Progressive-Disclosure Accordion Header Pills
+    setText('accForkliftPill', m.forklift_enabled ? 'Açık • 3D' : 'Kapalı');
+    setText(
+      'accClearancePill',
+      `${Math.round(m.clearance.front_back_cm)} / ${Math.round(m.clearance.side_cm)} / ${Math.round(m.clearance.roof_cm)} cm`,
+    );
+    setText('accWeightPill', `${Math.round(m.unit_kg)} kg • ${Math.round(m.pallet_tare_kg)} kg`);
+    setText('accPalletsPill', `${m.occupied.length} / ${m.max_pallets} palet`);
 
     // Clearance Strip
     setText('clFrontBack', `${Math.round(m.clearance.front_back_cm)} cm`);

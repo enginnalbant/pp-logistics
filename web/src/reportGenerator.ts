@@ -230,8 +230,22 @@ export function drawIsometricCutawayScene(
     const v0 = Math.max(0, p.z * 100 + W / 2 - p.pallet_w_cm / 2);
     const v1 = v0 + p.pallet_w_cm;
 
-    // Wooden Euro Pallet base (15 cm)
+    // Wooden Euro Pallet base (15 cm) with realistic forklift fork pockets
     drawIsoBox(u0, u1, v0, v1, 0, 15, '#c69963', '#8c6239', '#a67846', '#5c3d1e');
+    // Dark fork pocket openings on front-left & front-right faces of EUR pallet
+    const uMid = (u0 + u1) / 2;
+    const uQ1 = u0 + (u1 - u0) * 0.16;
+    const uQ2 = u0 + (u1 - u0) * 0.44;
+    const uQ3 = u0 + (u1 - u0) * 0.56;
+    const uQ4 = u0 + (u1 - u0) * 0.84;
+    poly([proj(uQ1, v1, 2), proj(uQ2, v1, 2), proj(uQ2, v1, 11), proj(uQ1, v1, 11)], '#3b2410');
+    poly([proj(uQ3, v1, 2), proj(uQ4, v1, 2), proj(uQ4, v1, 11), proj(uQ3, v1, 11)], '#3b2410');
+    const vQ1 = v0 + (v1 - v0) * 0.18;
+    const vQ2 = v0 + (v1 - v0) * 0.44;
+    const vQ3 = v0 + (v1 - v0) * 0.56;
+    const vQ4 = v0 + (v1 - v0) * 0.82;
+    poly([proj(u1, vQ1, 2), proj(u1, vQ2, 2), proj(u1, vQ2, 11), proj(u1, vQ1, 11)], '#4a2e14');
+    poly([proj(u1, vQ3, 2), proj(u1, vQ4, 2), proj(u1, vQ4, 11), proj(u1, vQ3, 11)], '#4a2e14');
 
     // Stacked cardboard cartons (box_count layers, each box_h_cm tall)
     for (let b = 0; b < p.box_count; b++) {
@@ -250,7 +264,17 @@ export function drawIsometricCutawayScene(
         isOverRoof ? '#ef4444' : '#cfa06b',
         isOverRoof ? '#7f1d1d' : '#78552d',
       );
-      // Tape stripe on top of top-most carton
+      // Packaging polypropylene strapping bands across side faces
+      const strapU1 = u0 + (u1 - u0) * 0.24;
+      const strapU2 = u0 + (u1 - u0) * 0.76;
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.32)';
+      ctx.lineWidth = 1.4;
+      for (const su of [strapU1, strapU2]) {
+        const [s1x, s1y] = proj(su, v1 - 1.5, y0);
+        const [s2x, s2y] = proj(su, v1 - 1.5, y1);
+        ctx.beginPath(); ctx.moveTo(s1x, s1y); ctx.lineTo(s2x, s2y); ctx.stroke();
+      }
+      // Top carton tape stripe & numbered slot badge (#1, #2...) matching loading sequence
       if (b === p.box_count - 1) {
         const vm = (v0 + v1) / 2;
         const [tx1, ty1] = proj(u0 + 3, vm, y1);
@@ -258,6 +282,21 @@ export function drawIsometricCutawayScene(
         ctx.strokeStyle = 'rgba(255,255,255,0.45)';
         ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(tx1, ty1); ctx.lineTo(tx2, ty2); ctx.stroke();
+
+        const [bx, by] = proj(uMid, vm, y1);
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+        ctx.strokeStyle = isOverRoof ? '#f87171' : '#38bdf8';
+        ctx.lineWidth = 1.4;
+        drawRoundedRect(ctx, bx - 22, by - 11, 44, 21, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '800 11px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`#${p.slot_idx + 1} (${p.box_count}x)`, bx, by);
+        ctx.restore();
       }
     }
   }
