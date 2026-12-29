@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PortEnvironment3D } from './environment3D';
+import { getLightingFXTextures } from './lightingFX';
 import type {
   AccessMode,
   ContainerSpec,
@@ -114,6 +115,8 @@ export class ThreeSceneManager {
   private forkliftWheels: Array<{ group: THREE.Group; radius: number }> = [];
   private forkliftBeaconLight!: THREE.PointLight;
   private forkliftBeaconDome!: THREE.Mesh;
+  private forkliftBeaconSweep!: THREE.Group;
+  private forkliftBeaconHalo!: THREE.Sprite;
   private lastPayloadKey = '';
 
   // Camera & Pointer state
@@ -668,6 +671,13 @@ export class ThreeSceneManager {
     }
     this.forkliftBeaconLight.intensity = fk.beacon_intensity;
     (this.forkliftBeaconDome.material as THREE.MeshStandardMaterial).emissiveIntensity = fk.beacon_intensity;
+    if (this.forkliftBeaconSweep) {
+      this.forkliftBeaconSweep.rotation.y += rawDt * 8.5;
+    }
+    if (this.forkliftBeaconHalo) {
+      const hs = 0.72 + 0.35 * Math.min(2, fk.beacon_intensity);
+      this.forkliftBeaconHalo.scale.set(hs, hs, 1);
+    }
     this.syncForkliftPayload(fk.payload, frame.orientation);
 
     // Reconcile live pallets
@@ -922,41 +932,134 @@ export class ThreeSceneManager {
     seat.position.set(1.08, 0.88, 0);
     root.add(seat);
 
+    const fx = getLightingFXTextures();
+
     this.forkliftBeaconDome = new THREE.Mesh(
       new THREE.CylinderGeometry(0.055, 0.065, 0.12, 12),
-      new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.3 }),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.5 }),
     );
     this.forkliftBeaconDome.position.set(1.32, 2.03, 0);
     root.add(this.forkliftBeaconDome);
 
-    this.forkliftBeaconLight = new THREE.PointLight(0xf59e0b, 1.1, 5.5);
+    this.forkliftBeaconLight = new THREE.PointLight(0xf59e0b, 1.2, 6.0);
     this.forkliftBeaconLight.position.set(1.32, 2.15, 0);
     root.add(this.forkliftBeaconLight);
 
-    const ledMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+    // Rotating amber strobe sweep cone + glowing halo sprite
+    this.forkliftBeaconSweep = new THREE.Group();
+    this.forkliftBeaconSweep.position.set(1.32, 2.05, 0);
+    const beaconSweepCone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.42, 1.9, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        map: fx.volumetricBeam,
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.36,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    beaconSweepCone.rotation.z = Math.PI / 2;
+    beaconSweepCone.position.set(0.95, 0, 0);
+    this.forkliftBeaconSweep.add(beaconSweepCone);
+    root.add(this.forkliftBeaconSweep);
+
+    this.forkliftBeaconHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: fx.amberHalo,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      }),
+    );
+    this.forkliftBeaconHalo.position.set(1.32, 2.07, 0);
+    this.forkliftBeaconHalo.scale.set(0.95, 0.95, 1);
+    root.add(this.forkliftBeaconHalo);
+
+    // Dual Fresnel LED Work Headlights + Additive Volumetric Beams + Lens Halos
+    const ledMat = new THREE.MeshBasicMaterial({ map: fx.headlightLens });
     const coneMat = new THREE.MeshBasicMaterial({
-      color: 0xbae6fd,
+      map: fx.volumetricBeam,
+      color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.08,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    [-0.36, 0.36].forEach((z) => {
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.1), ledMat);
-      lamp.position.set(0.28, 1.72, z);
-      root.add(lamp);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.5, 12, 1, true), coneMat);
-      cone.rotation.z = -Math.PI / 2 - 0.18;
-      cone.position.set(-1.0, 1.45, z);
-      root.add(cone);
+    const hlHaloMat = new THREE.SpriteMaterial({
+      map: fx.coolHalo,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    const tlMat = new THREE.MeshBasicMaterial({ map: fx.taillightLens });
+    const tlHaloMat = new THREE.SpriteMaterial({
+      map: fx.redHalo,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
     });
 
+    [-0.36, 0.36].forEach((z) => {
+      // Front LED work light
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.12), ledMat);
+      lamp.position.set(0.28, 1.72, z);
+      root.add(lamp);
+
+      const halo = new THREE.Sprite(hlHaloMat);
+      halo.position.set(0.2, 1.72, z);
+      halo.scale.set(0.65, 0.65, 1);
+      root.add(halo);
+
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 3.2, 14, 1, true), coneMat);
+      cone.rotation.z = -Math.PI / 2 - 0.2;
+      cone.position.set(-1.3, 1.38, z);
+      root.add(cone);
+
+      // Rear LED brake/tail light
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.14), tlMat);
+      tail.position.set(1.9, 0.72, z);
+      root.add(tail);
+
+      const tlHalo = new THREE.Sprite(tlHaloMat);
+      tlHalo.position.set(1.96, 0.72, z);
+      tlHalo.scale.set(0.45, 0.45, 1);
+      root.add(tlHalo);
+    });
+
+    // Front headlight ground illumination pool
+    const frontPool = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.8, 2.2),
+      new THREE.MeshBasicMaterial({
+        map: fx.coolGroundPool,
+        transparent: true,
+        opacity: 0.32,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    frontPool.rotation.x = -Math.PI / 2;
+    frontPool.position.set(-2.1, 0.025, 0);
+    root.add(frontPool);
+
+    // Realistic glowing radial Blue Pedestrian Safety Spot (rear warning projection)
     const blueSpot = new THREE.Mesh(
-      new THREE.CircleGeometry(0.48, 24),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.34, depthWrite: false }),
+      new THREE.PlaneGeometry(1.5, 1.5),
+      new THREE.MeshBasicMaterial({
+        map: fx.blueSpotPool,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
     blueSpot.rotation.x = -Math.PI / 2;
-    blueSpot.position.set(2.95, 0.02, 0);
+    blueSpot.position.set(2.95, 0.022, 0);
     root.add(blueSpot);
 
     const wheelPos = [

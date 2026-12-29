@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getLightingFXTextures, type LightingFXTextures } from './lightingFX';
 
 interface AnimatedCrane {
   trolley: THREE.Group;
@@ -11,6 +12,8 @@ interface AnimatedCrane {
 interface AnimatedYardTruck {
   group: THREE.Group;
   beaconMat: THREE.MeshStandardMaterial;
+  beaconSweep: THREE.Group;
+  beaconHalo: THREE.Sprite;
   wheels: THREE.Mesh[];
   xMin: number;
   xMax: number;
@@ -20,6 +23,7 @@ interface AnimatedYardTruck {
 
 interface DockStatusLight {
   mat: THREE.MeshStandardMaterial;
+  halo: THREE.Sprite;
   phase: number;
   isGreen: boolean;
 }
@@ -62,9 +66,11 @@ export class PortEnvironment3D {
   private dustBaseY!: Float32Array;
   private elapsed = 0;
   private maxAniso: number;
+  private fx: LightingFXTextures;
 
   constructor(private scene: THREE.Scene, maxAnisotropy = 8) {
     this.maxAniso = Math.min(16, Math.max(4, maxAnisotropy));
+    this.fx = getLightingFXTextures();
     this.build();
     // Freeze static matrices for zero per-frame CPU overhead (120 FPS target)
     this.root.traverse((obj) => {
@@ -283,7 +289,7 @@ export class PortEnvironment3D {
         g.add(bumper);
       });
 
-      // Animated Red/Green Dock Traffic Status Light
+      // Animated Red/Green Dock Traffic Status Light + Additive Lens Halo
       const isGreen = i !== 0; // Dock 01 occupied (red), others green
       const lightColor = isGreen ? 0x22c55e : 0xef4444;
       const statusMat = new THREE.MeshStandardMaterial({
@@ -296,7 +302,21 @@ export class PortEnvironment3D {
       statusLamp.position.set(-21.82, 4.7, bz + 2.05);
       statusLamp.userData.dynamic = true;
       g.add(statusLamp);
-      this.dockLights.push({ mat: statusMat, phase: i * 1.1, isGreen });
+
+      const haloMat = new THREE.SpriteMaterial({
+        map: isGreen ? this.fx.greenHalo : this.fx.redHalo,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      });
+      const halo = new THREE.Sprite(haloMat);
+      halo.position.set(-21.75, 4.7, bz + 2.05);
+      halo.scale.set(1.1, 1.1, 1);
+      halo.userData.dynamic = true;
+      g.add(halo);
+
+      this.dockLights.push({ mat: statusMat, halo, phase: i * 1.1, isGreen });
 
       // Warm clerestory office window above canopy
       const win = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 0.95), glassMat);
@@ -600,8 +620,8 @@ export class PortEnvironment3D {
     });
     const chassisMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.55 });
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.92 });
-    const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
-    const taillightMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const headlightMat = new THREE.MeshBasicMaterial({ map: this.fx.headlightLens });
+    const taillightMat = new THREE.MeshBasicMaterial({ map: this.fx.taillightLens });
     const beaconMat = new THREE.MeshStandardMaterial({
       color: 0xf59e0b,
       emissive: 0xf59e0b,
@@ -620,21 +640,110 @@ export class PortEnvironment3D {
     cargo.position.set(-1.3, 2.35, 0);
     g.add(cargo);
 
-    // Headlights & tail lights
-    [-0.85, 0.85].forEach((lz) => {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.32), headlightMat);
+    // Textured Fresnel Headlights + Additive Volumetric Beams + Lens Halos + LED Taillights
+    const beamMat = new THREE.MeshBasicMaterial({
+      map: this.fx.volumetricBeam,
+      color: 0xfef3c7,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const hlHaloMat = new THREE.SpriteMaterial({
+      map: this.fx.warmHalo,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    const tlHaloMat = new THREE.SpriteMaterial({
+      map: this.fx.redHalo,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+
+    [-0.82, 0.82].forEach((lz) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, 0.34), headlightMat);
       hl.position.set(5.06, 1.15, lz);
       g.add(hl);
 
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.32), taillightMat);
+      const halo = new THREE.Sprite(hlHaloMat);
+      halo.position.set(5.16, 1.15, lz);
+      halo.scale.set(1.15, 1.15, 1);
+      g.add(halo);
+
+      // Volumetric headlight cone projecting forward (+X) onto the road
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(1.15, 6.2, 16, 1, true), beamMat);
+      beam.rotation.z = Math.PI / 2 + 0.14;
+      beam.position.set(8.05, 0.78, lz);
+      g.add(beam);
+
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.34), taillightMat);
       tl.position.set(-4.92, 1.05, lz);
       g.add(tl);
+
+      const tlHalo = new THREE.Sprite(tlHaloMat);
+      tlHalo.position.set(-5.02, 1.05, lz);
+      tlHalo.scale.set(0.85, 0.85, 1);
+      g.add(tlHalo);
     });
 
-    // Rotating amber roof beacon
+    // Moving asphalt headlight illumination pool ahead of the truck
+    const roadPool = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.2, 3.8),
+      new THREE.MeshBasicMaterial({
+        map: this.fx.warmGroundPool,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    roadPool.rotation.x = -Math.PI / 2;
+    roadPool.position.set(8.8, 0.03, 0);
+    g.add(roadPool);
+
+    // Rotating amber roof beacon with spinning volumetric strobe sweep + halo
     const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.22, 10), beaconMat);
     beacon.position.set(3.9, 3.24, 0);
     g.add(beacon);
+
+    const beaconSweep = new THREE.Group();
+    beaconSweep.userData.dynamic = true;
+    beaconSweep.position.set(3.9, 3.28, 0);
+    const sweepCone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.55, 2.4, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        map: this.fx.volumetricBeam,
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    sweepCone.rotation.z = Math.PI / 2;
+    sweepCone.position.set(1.2, 0, 0);
+    beaconSweep.add(sweepCone);
+    g.add(beaconSweep);
+
+    const beaconHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.fx.amberHalo,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      }),
+    );
+    beaconHalo.position.set(3.9, 3.3, 0);
+    beaconHalo.scale.set(1.3, 1.3, 1);
+    beaconHalo.userData.dynamic = true;
+    g.add(beaconHalo);
 
     // Wheels
     const wheels: THREE.Mesh[] = [];
@@ -651,7 +760,7 @@ export class PortEnvironment3D {
     });
 
     this.root.add(g);
-    return { group: g, beaconMat, wheels, xMin: -54, xMax: 54, speed: 5.2, dir: 1 };
+    return { group: g, beaconMat, beaconSweep, beaconHalo, wheels, xMin: -54, xMax: 54, speed: 5.2, dir: 1 };
   }
 
   private buildGantryCrane(x: number, z: number, phase: number): AnimatedCrane {
@@ -774,23 +883,55 @@ export class PortEnvironment3D {
 
     const lamp = new THREE.Mesh(
       new THREE.PlaneGeometry(1.45, 0.38),
-      new THREE.MeshBasicMaterial({ color: 0xfffbeb }),
+      new THREE.MeshBasicMaterial({ map: this.fx.headlightLens, color: 0xfffbeb }),
     );
     lamp.position.set(0, 13.85, 0.49);
     g.add(lamp);
 
+    // Anamorphic floodlight lens halo
+    const lampHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.fx.warmHalo,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      }),
+    );
+    lampHalo.position.set(0, 13.85, 0.68);
+    lampHalo.scale.set(4.5, 4.5, 1);
+    g.add(lampHalo);
+
+    // Soft-gradient volumetric light shaft (AdditiveBlending)
     const coneMat = new THREE.MeshBasicMaterial({
+      map: this.fx.volumetricBeam,
       color: 0xfef3c7,
       transparent: true,
-      opacity: 0.036,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
     this.lightCones.push(coneMat);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(5.2, 16.0, 16, 1, true), coneMat);
-    cone.position.set(0, 6.4, 3.8);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(5.8, 16.5, 18, 1, true), coneMat);
+    cone.position.set(0, 6.2, 3.9);
     cone.rotation.x = -0.34;
     g.add(cone);
+
+    // Warm ground illumination pool on the concrete apron
+    const groundPool = new THREE.Mesh(
+      new THREE.PlaneGeometry(15.0, 15.0),
+      new THREE.MeshBasicMaterial({
+        map: this.fx.warmGroundPool,
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    groundPool.rotation.x = -Math.PI / 2;
+    groundPool.position.set(0, 0.015, 7.2);
+    g.add(groundPool);
 
     this.root.add(g);
   }
@@ -825,7 +966,7 @@ export class PortEnvironment3D {
     this.skyMat.needsUpdate = true;
     this.apronMat.color.setHex(light ? 0xdbe2ea : 0x708096);
     for (const cm of this.lightCones) {
-      cm.opacity = light ? 0.006 : 0.036;
+      cm.opacity = light ? 0.025 : 0.14;
     }
   }
 
@@ -841,25 +982,32 @@ export class PortEnvironment3D {
       c.beaconMat.emissiveIntensity = 0.35 + 1.5 * Math.abs(Math.sin(t * 2.6 + c.phase));
     }
 
-    // 2. Yard truck driving loop along asphalt service road
+    // 2. Yard truck driving loop along asphalt service road + spinning amber beacon sweep
     if (this.yardTruck) {
       const yt = this.yardTruck;
       yt.group.position.x += yt.speed * yt.dir * dt;
       if (yt.group.position.x > yt.xMax) {
         yt.group.position.x = yt.xMin;
       }
-      yt.beaconMat.emissiveIntensity = 0.4 + 2.0 * Math.abs(Math.sin(t * 6.5));
+      const strobe = Math.abs(Math.sin(t * 6.5));
+      yt.beaconMat.emissiveIntensity = 0.4 + 2.2 * strobe;
+      yt.beaconSweep.rotation.y += dt * 7.5;
+      const haloScale = 0.9 + 0.55 * strobe;
+      yt.beaconHalo.scale.set(haloScale, haloScale, 1);
       const wheelRot = -(yt.speed * dt) / 0.48;
       for (const w of yt.wheels) {
         w.rotation.z += wheelRot;
       }
     }
 
-    // 3. Flashing dock status lights
+    // 3. Flashing dock status lights + pulsing halos
     for (const dl of this.dockLights) {
-      dl.mat.emissiveIntensity = dl.isGreen
-        ? 1.0 + 0.5 * Math.sin(t * 1.8 + dl.phase)
-        : 0.4 + 1.8 * Math.abs(Math.sin(t * 4.2 + dl.phase));
+      const pulse = dl.isGreen
+        ? 0.75 + 0.25 * Math.sin(t * 1.8 + dl.phase)
+        : 0.25 + 0.75 * Math.abs(Math.sin(t * 4.2 + dl.phase));
+      dl.mat.emissiveIntensity = 0.4 + 1.8 * pulse;
+      const s = 0.7 + 0.65 * pulse;
+      dl.halo.scale.set(s, s, 1);
     }
 
     // 4. Waving terminal flags
