@@ -1,0 +1,7 @@
+{
+  "name": "pp-logistics",
+  "private": true,
+  "scripts": {
+    "build": "echo 'Static bundle ready in public/index.html'"
+  }
+}
