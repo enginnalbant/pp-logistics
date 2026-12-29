@@ -1,0 +1,5 @@
+{
+  "url": "http://localhost:4173/port-pilates-sim.html",
+  "title": "PORT PILATES — Rust WASM 3D Yükleme Simülatörü",
+  "description": "Rust (WASM) çekirdekli, Three.js WebGPU/WebGL2 + PixiJS v8 + anime.js + Motion hibrit 3D yükleme simülatörü"
+}

@@ -1,0 +1,51 @@
+=== 1/5 Running Rust unit tests ===
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.157
+   Compiling memchr v2.8.4
+   Compiling itoa v1.0.19
+   Compiling sim-wasm v0.1.0 (/home/antigravity/port-pilates-sim/crates/sim-wasm)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.16s
+     Running unittests src/lib.rs (target/debug/build/sim-core/f49d39360d9159e0/out/sim_core-f49d39360d9159e0)
+
+running 13 tests
+test engine::tests::test_closed_blocker_3_phase_choreography ... ok
+test engine::tests::test_container_switch_resizes_and_resets_selection ... ok
+test engine::tests::test_initial_state_and_full_optimize ... ok
+test engine::tests::test_holo_lift_mode ... ok
+test metrics::tests::test_compute_metrics_default_6_items_20dc ... ok
+test engine::tests::test_mid_animation_interruption_clears_ghosts ... ok
+test engine::tests::test_manual_swap_and_edge_cases ... ok
+test metrics::tests::test_compute_metrics_side_heavy ... ok
+test packing::tests::test_distribute_items_rules ... ok
+test packing::tests::test_slots_20dc_back_to_front_right_to_left ... ok
+test packing::tests::test_blocking_slots_order ... ok
+test metrics::tests::test_compute_metrics_empty_and_overflow ... ok
+test engine::tests::test_tenteli_side_access_choreography ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/sim-wasm/e3935dbeb7cc662e/out/sim_wasm-e3935dbeb7cc662e)
+   Doc-tests sim_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sim_wasm
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== 2/5 Building Rust WASM (release, MVP-compatible for wasm2js fallback) ===
+    Finished `release` profile [optimized] target(s) in 0.01s
+=== 3/5 Copying WASM & generating CSP-safe Rust wasm2js fallback (binaryen) ===
+=== 4/5 Typechecking & building standard web bundle (web/dist/) ===
+npm notice run port-pilates-sim-web@0.1.0 npx
+npm notice run 'tsc' --noEmit
+src/wasmBridge.ts(144,36): error TS7016: Could not find a declaration file for module './wasm/sim_wasm_js.mjs'. '/home/antigravity/port-pilates-sim/web/src/wasm/sim_wasm_js.mjs' implicitly has an 'any' type.

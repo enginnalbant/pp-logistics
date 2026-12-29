@@ -1,0 +1,98 @@
+ Downloading crates ...
+  Downloaded cfg-if v1.0.5
+  Downloaded rustversion v1.0.23
+  Downloaded wasm-bindgen-macro v0.2.100
+  Downloaded once_cell v1.21.4
+  Downloaded bumpalo v3.20.4
+  Downloaded js-sys v0.3.77
+  Downloaded wasm-bindgen-shared v0.2.100
+  Downloaded serde-wasm-bindgen v0.6.5
+  Downloaded wasm-bindgen-backend v0.2.100
+  Downloaded wasm-bindgen-macro-support v0.2.100
+  Downloaded wasm-bindgen v0.2.100
+  Downloaded log v0.4.35
+  Downloaded syn v2.0.119
+  Downloaded console_error_panic_hook v0.1.7
+   Compiling proc-macro2 v1.0.113
+   Compiling quote v1.0.47
+   Compiling wasm-bindgen-shared v0.2.100
+   Compiling bumpalo v3.20.4
+   Compiling log v0.4.35
+   Compiling rustversion v1.0.23
+   Compiling wasm-bindgen v0.2.100
+   Compiling once_cell v1.21.4
+   Compiling cfg-if v1.0.5
+   Compiling syn v2.0.119
+   Compiling syn v3.0.12
+   Compiling serde_derive v1.0.230
+   Compiling wasm-bindgen-backend v0.2.100
+   Compiling wasm-bindgen-macro-support v0.2.100
+   Compiling serde v1.0.230
+   Compiling wasm-bindgen-macro v0.2.100
+   Compiling sim-core v0.1.0 (/home/antigravity/port-pilates-sim/crates/sim-core)
+   Compiling js-sys v0.3.77
+   Compiling console_error_panic_hook v0.1.7
+   Compiling serde-wasm-bindgen v0.6.5
+   Compiling sim-wasm v0.1.0 (/home/antigravity/port-pilates-sim/crates/sim-wasm)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.10s
+     Running unittests src/lib.rs (target/debug/build/sim-core/4f1a71af2200d10c/out/sim_core-4f1a71af2200d10c)
+
+running 13 tests
+test engine::tests::test_holo_lift_mode ... ok
+test engine::tests::test_initial_state_and_full_optimize ... ok
+test engine::tests::test_container_switch_resizes_and_resets_selection ... ok
+test engine::tests::test_manual_swap_and_edge_cases ... ok
+test engine::tests::test_closed_blocker_3_phase_choreography ... ok
+test engine::tests::test_mid_animation_interruption_clears_ghosts ... ok
+test engine::tests::test_tenteli_side_access_choreography ... ok
+test metrics::tests::test_compute_metrics_default_6_items_20dc ... ok
+test metrics::tests::test_compute_metrics_empty_and_overflow ... ok
+test metrics::tests::test_compute_metrics_side_heavy ... ok
+test packing::tests::test_slots_20dc_back_to_front_right_to_left ... ok
+test packing::tests::test_blocking_slots_order ... ok
+test packing::tests::test_distribute_items_rules ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/sim-wasm/6b5fb4fad79af926/out/sim_wasm-6b5fb4fad79af926)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sim_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sim_wasm
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling proc-macro2 v1.0.113
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling wasm-bindgen-shared v0.2.100
+   Compiling bumpalo v3.20.4
+   Compiling log v0.4.35
+   Compiling rustversion v1.0.23
+   Compiling serde_core v1.0.230
+   Compiling wasm-bindgen v0.2.100
+   Compiling cfg-if v1.0.5
+   Compiling once_cell v1.21.4
+   Compiling serde v1.0.230
+   Compiling syn v2.0.119
+   Compiling syn v3.0.12
+   Compiling serde_derive v1.0.230
+   Compiling wasm-bindgen-backend v0.2.100
+   Compiling wasm-bindgen-macro-support v0.2.100
+   Compiling sim-core v0.1.0 (/home/antigravity/port-pilates-sim/crates/sim-core)
+   Compiling wasm-bindgen-macro v0.2.100
+   Compiling js-sys v0.3.77
+   Compiling console_error_panic_hook v0.1.7
+   Compiling serde-wasm-bindgen v0.6.5
+   Compiling sim-wasm v0.1.0 (/home/antigravity/port-pilates-sim/crates/sim-wasm)
+    Finished `release` profile [optimized] target(s) in 7.83s
