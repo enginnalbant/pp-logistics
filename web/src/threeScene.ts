@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PortEnvironment3D } from './environment3D';
 import type {
   AccessMode,
@@ -195,12 +196,14 @@ export class ThreeSceneManager {
       }
     }
 
+    let maxAniso = 8;
     if (!initializedWebGPU) {
       const glRenderer = new THREE.WebGLRenderer({
         canvas,
         antialias: true,
         alpha: false,
         preserveDrawingBuffer: true,
+        powerPreference: 'high-performance',
       });
       glRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       glRenderer.setSize(w, h, false);
@@ -208,6 +211,15 @@ export class ThreeSceneManager {
       glRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
       glRenderer.toneMapping = THREE.ACESFilmicToneMapping;
       glRenderer.toneMappingExposure = 1.15;
+      maxAniso = glRenderer.capabilities.getMaxAnisotropy();
+      try {
+        const pmrem = new THREE.PMREMGenerator(glRenderer);
+        const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        this.scene.environment = envTex;
+        pmrem.dispose();
+      } catch {
+        // Fallback cleanly if PMREM is unavailable
+      }
       this.renderer = glRenderer;
       this.backend = 'WebGL2';
     }
@@ -234,7 +246,7 @@ export class ThreeSceneManager {
 
     this.scene.fog = new THREE.FogExp2(0x080d19, 0.011);
 
-    this.env3D = new PortEnvironment3D(this.scene);
+    this.env3D = new PortEnvironment3D(this.scene, maxAniso);
 
     this.groundMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(140, 140),
@@ -261,6 +273,9 @@ export class ThreeSceneManager {
     this.texWood = this.createWoodTexture();
     this.texFloor = this.createFloorTexture();
     this.texCorrugated = this.createCorrugatedTexture();
+    [this.texCartonLong, this.texCartonShort, this.texWood, this.texFloor, this.texCorrugated].forEach((t) => {
+      t.anisotropy = Math.min(16, maxAniso);
+    });
 
     this.buildForklift();
     this.setupPointerControls();
