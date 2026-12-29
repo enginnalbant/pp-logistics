@@ -1,0 +1,1 @@
+{"name":"close_heapsnapshot","description":"Closes a previously loaded memory heapsnapshot, freeing its memory.","parameters":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":{},"properties":{"filePath":{"description":"A path to the .heapsnapshot file to close.","type":"string"}},"required":["filePath"],"type":"object"}}

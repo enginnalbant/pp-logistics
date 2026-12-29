@@ -1,0 +1,1 @@
+{"name":"get_observability_schema","description":"Deprecated. Use list_observability_metrics instead. Legacy endpoint that retrieves available Vercel observability metrics and their query schemas.","parameters":{"$schema":"https://json-schema.org/draft/2020-12/schema","properties":{},"type":"object"}}

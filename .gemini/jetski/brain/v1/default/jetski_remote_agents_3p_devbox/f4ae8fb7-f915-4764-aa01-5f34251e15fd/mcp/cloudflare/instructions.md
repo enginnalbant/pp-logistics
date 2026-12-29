@@ -1,0 +1,1 @@
+The user's deployed Cloudflare resources (Workers, D1, R2, KV, DNS): what is deployed, how it's set up and what it's connected to. Local files show what's intended. `search` finds endpoints in the OpenAPI spec, and `execute` runs JavaScript that calls them. `docs` searches the documentation. A refused call explains why and names the scope or permission to grant.

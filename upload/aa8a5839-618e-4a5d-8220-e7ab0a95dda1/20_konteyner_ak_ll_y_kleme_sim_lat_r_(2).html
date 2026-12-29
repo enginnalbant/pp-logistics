@@ -1,0 +1,2578 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PORT PILATES — 3D Konteyner & Tenteli Araç Akıllı Yükleme Simülatörü</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #060a13;
+            color: #f8fafc;
+            user-select: none;
+            -webkit-user-select: none;
+            font-variant-numeric: tabular-nums;
+        }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
+
+        /* Refractive Liquid Glass Aesthetics */
+        .liquid-glass {
+            background: linear-gradient(145deg, rgba(17, 25, 45, 0.78), rgba(7, 11, 21, 0.88));
+            backdrop-filter: blur(22px) saturate(160%);
+            -webkit-backdrop-filter: blur(22px) saturate(160%);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 14px 40px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        }
+        .liquid-card {
+            background: linear-gradient(165deg, rgba(30, 41, 59, 0.55), rgba(11, 17, 32, 0.74));
+            backdrop-filter: blur(16px) saturate(145%);
+            -webkit-backdrop-filter: blur(16px) saturate(145%);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+        }
+        .liquid-tile {
+            background: linear-gradient(180deg, rgba(15, 23, 42, 0.72), rgba(7, 11, 21, 0.82));
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+        }
+
+        /* 3D HUD Floating Labels */
+        .hud-label {
+            position: absolute;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            white-space: nowrap;
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 7px;
+            box-shadow: 0 6px 16px rgba(0,0,0,0.38);
+            transition: opacity 0.2s ease;
+            z-index: 15;
+            letter-spacing: 0.01em;
+        }
+        .hud-pallet {
+            background: rgba(14, 165, 233, 0.90);
+            color: #ffffff;
+            border: 1px solid rgba(186, 230, 253, 0.65);
+            font-size: 10px;
+            padding: 2px 7px;
+        }
+        .hud-warn {
+            background: rgba(220, 38, 38, 0.94);
+            color: #ffffff;
+            border: 1px solid #fecaca;
+            font-size: 10.5px;
+            padding: 4px 9px;
+        }
+
+        /* Toast & Floating Tooltips */
+        #toastBanner {
+            transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+        }
+        .toast-hidden { transform: translate(-50%, -28px); opacity: 0; pointer-events: none; }
+        .toast-visible { transform: translate(-50%, 0); opacity: 1; }
+
+        .switch-track { transition: background-color 0.25s ease, border-color 0.25s ease; }
+        .switch-thumb { transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+
+        #rightPanel {
+            transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+        }
+        #hoverTooltip, #dragTooltip {
+            pointer-events: none;
+            transition: opacity 0.14s ease;
+        }
+        .map-slot-tile {
+            transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+        }
+        .map-slot-tile.drag-over {
+            transform: scale(1.04);
+            border-color: #38bdf8 !important;
+            background: rgba(56, 189, 248, 0.28) !important;
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col lg:flex-row overflow-hidden bg-[#060a13]">
+
+    <!-- Mobile Top Header -->
+    <div class="lg:hidden flex items-center justify-between px-3 py-2 bg-slate-950/95 border-b border-white/10 z-30 shrink-0">
+        <button id="mobileLeftBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 text-slate-100 text-[11px] font-semibold border border-white/10 active:scale-95">
+            ☰ Kontrol
+        </button>
+        <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-md bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white font-extrabold text-[10px]">PP</div>
+            <span class="text-xs font-extrabold text-white tracking-tight">PORT PILATES 3D</span>
+        </div>
+        <button id="mobileRightBtn" class="px-2.5 py-1.5 rounded-lg bg-sky-500/20 text-sky-300 text-[11px] font-semibold border border-sky-400/30 active:scale-95">
+            📊 Telemetri
+        </button>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- LEFT SIDEBAR: Controls & Engine Settings                   -->
+    <!-- ========================================================= -->
+    <aside id="leftSidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-[320px] bg-[#080d1a]/95 backdrop-blur-2xl border-r border-white/10 flex flex-col h-full transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out shadow-2xl lg:shadow-none shrink-0">
+        <!-- Brand Header -->
+        <div class="p-3.5 border-b border-white/10 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 flex items-center justify-center text-white font-black text-sm shadow-lg shadow-sky-500/30 border border-white/25">
+                    PP
+                </div>
+                <div>
+                    <h1 class="text-xs font-extrabold text-white tracking-tight">PORT PILATES</h1>
+                    <p class="text-[10px] text-slate-400">Konteyner & Tenteli Simülatör</p>
+                </div>
+            </div>
+            <button id="closeLeftBtn" class="lg:hidden p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        <!-- Scrollable Left Controls -->
+        <div class="flex-1 overflow-y-auto p-3 space-y-3">
+
+            <!-- 1. Araç & Erişim Senaryosu -->
+            <div class="liquid-card rounded-2xl p-3 space-y-2.5">
+                <label class="text-[10.5px] font-extrabold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                    1. Araç Tipi & Erişim Modu
+                </label>
+
+                <div class="grid grid-cols-2 gap-1.5" id="containerBtns">
+                    <button data-cont="20dc" class="cont-btn px-2 py-1.5 rounded-xl text-[10.5px] font-semibold border transition text-left bg-sky-500/20 border-sky-400 text-white">
+                        <div class="font-bold">20' Standart (DC)</div>
+                        <div class="text-[9px] text-sky-300/90">590×235×239 • 4P</div>
+                    </button>
+                    <button data-cont="20hc" class="cont-btn px-2 py-1.5 rounded-xl text-[10.5px] font-semibold border transition text-left bg-slate-950/60 border-white/10 text-slate-300 hover:bg-slate-800/80">
+                        <div class="font-bold">20' High Cube</div>
+                        <div class="text-[9px] text-slate-400">590×235×270 • 4P</div>
+                    </button>
+                    <button data-cont="40dc" class="cont-btn px-2 py-1.5 rounded-xl text-[10.5px] font-semibold border transition text-left bg-slate-950/60 border-white/10 text-slate-300 hover:bg-slate-800/80">
+                        <div class="font-bold">40' Standart (DC)</div>
+                        <div class="text-[9px] text-slate-400">1203×235×239 • 10P</div>
+                    </button>
+                    <button data-cont="40hc" class="cont-btn px-2 py-1.5 rounded-xl text-[10.5px] font-semibold border transition text-left bg-slate-950/60 border-white/10 text-slate-300 hover:bg-slate-800/80">
+                        <div class="font-bold">40' High Cube</div>
+                        <div class="text-[9px] text-slate-400">1203×235×270 • 10P</div>
+                    </button>
+                    <button data-cont="tenteli" class="cont-btn col-span-2 px-2.5 py-1.5 rounded-xl text-[10.5px] font-semibold border transition flex items-center justify-between bg-slate-950/60 border-white/10 text-slate-300 hover:bg-slate-800/80">
+                        <div>
+                            <div class="font-bold">🚛 Tenteli Tır (13.6m Dorse)</div>
+                            <div class="text-[9px] text-slate-400">1360×248×270 cm • Yandan & Arkadan • 10P</div>
+                        </div>
+                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">91 m³</span>
+                    </button>
+                </div>
+
+                <!-- Access Mode Selector -->
+                <div class="pt-1 border-t border-white/10">
+                    <div class="text-[9.5px] text-slate-400 font-semibold mb-1.5">Yükleme Erişim Senaryosu (Blokaj Davranışı)</div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button id="accessClosedBtn" class="py-1.5 px-2 rounded-xl text-[10px] font-bold border transition bg-sky-500/25 border-sky-400 text-white">
+                            🔒 Kapalı Konteyner
+                            <div class="text-[8.5px] font-normal text-sky-200/80">Çıkar → Yükle → Geri Tak</div>
+                        </button>
+                        <button id="accessTenteliBtn" class="py-1.5 px-2 rounded-xl text-[10px] font-bold border transition bg-slate-950/70 border-white/10 text-slate-300 hover:bg-slate-800">
+                            🎪 Tenteli (Yandan)
+                            <div class="text-[8.5px] font-normal text-slate-400">Perde Aç → Yandan Yükle</div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Ürün Adedi & Akıllı Optimizasyon -->
+            <div class="liquid-card rounded-2xl p-3 border-sky-500/25 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <label class="text-[10.5px] font-extrabold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        2. Ürün Adedi & Optimizasyon
+                    </label>
+                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Arkadan Öne • Sağ→Sol</span>
+                </div>
+
+                <!-- Stepper -->
+                <div class="flex items-center gap-2">
+                    <button id="btnMinus" class="w-11 h-10 rounded-xl bg-slate-950/90 hover:bg-rose-500/20 hover:border-rose-500/50 hover:text-rose-300 border border-white/10 text-slate-200 font-extrabold text-xl flex items-center justify-center transition active:scale-95">−</button>
+                    <div class="flex-1 relative">
+                        <input id="qtyInput" type="number" min="0" max="40" value="6" class="w-full h-10 bg-slate-950/90 border border-white/10 focus:border-sky-400 rounded-xl text-center text-lg font-extrabold text-white outline-none transition">
+                        <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[9.5px] font-semibold text-slate-400 pointer-events-none">ADET</span>
+                    </div>
+                    <button id="btnPlus" class="w-11 h-10 rounded-xl bg-slate-950/90 hover:bg-emerald-500/20 hover:border-emerald-500/50 hover:text-emerald-300 border border-white/10 text-slate-200 font-extrabold text-xl flex items-center justify-center transition active:scale-95">+</button>
+                </div>
+
+                <!-- Quick Chips -->
+                <div class="grid grid-cols-5 gap-1" id="presetChips">
+                    <button data-qty="1" class="preset-chip py-1 rounded-lg bg-slate-950/70 hover:bg-sky-500/20 border border-white/10 text-[10.5px] font-bold text-slate-300 transition">1</button>
+                    <button data-qty="2" class="preset-chip py-1 rounded-lg bg-slate-950/70 hover:bg-sky-500/20 border border-white/10 text-[10.5px] font-bold text-slate-300 transition">2</button>
+                    <button data-qty="3" class="preset-chip py-1 rounded-lg bg-slate-950/70 hover:bg-sky-500/20 border border-white/10 text-[10.5px] font-bold text-slate-300 transition">3</button>
+                    <button data-qty="4" class="preset-chip py-1 rounded-lg bg-slate-950/70 hover:bg-sky-500/20 border border-white/10 text-[10.5px] font-bold text-slate-300 transition">4</button>
+                    <button data-qty="5" class="preset-chip py-1 rounded-lg bg-slate-950/70 hover:bg-sky-500/20 border border-white/10 text-[10.5px] font-bold text-slate-300 transition">5</button>
+                    <button data-qty="6" class="preset-chip py-1 rounded-lg bg-sky-500/25 border border-sky-400 text-[10.5px] font-bold text-white transition">6</button>
+                    <button data-qty="8" class="preset-chip py-1 rounded-lg bg-slate-950/70 hover:bg-sky-500/20 border border-white/10 text-[10.5px] font-bold text-slate-300 transition">8</button>
+                    <button data-qty="10" class="preset-chip py-1 rounded-lg bg-slate-950/70 hover:bg-sky-500/20 border border-white/10 text-[10.5px] font-bold text-slate-300 transition">10</button>
+                    <button data-qty="12" class="preset-chip py-1 rounded-lg bg-slate-950/70 hover:bg-sky-500/20 border border-white/10 text-[10.5px] font-bold text-slate-300 transition">12</button>
+                    <button data-qty="16" class="preset-chip py-1 rounded-lg bg-slate-950/70 hover:bg-sky-500/20 border border-white/10 text-[10.5px] font-bold text-slate-300 transition">16</button>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="space-y-1.5">
+                    <button id="btnAutoOptimize" class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-sky-500/25 flex items-center justify-center gap-1.5 transition active:scale-[0.98]">
+                        ✨ Otomatik Yerleştir
+                    </button>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button id="btnFillMax" class="col-span-2 py-1.5 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 font-bold text-[10.5px] transition active:scale-95">
+                            <span id="fillMaxLabel">Tam Doldur (12)</span>
+                        </button>
+                        <button id="btnClear" class="py-1.5 px-2 rounded-xl bg-slate-950/80 hover:bg-rose-500/20 border border-white/10 hover:border-rose-500/40 text-slate-300 hover:text-rose-300 font-bold text-[10.5px] transition active:scale-95">
+                            Temizle (0)
+                        </button>
+                    </div>
+                    <!-- Dedicated Blocker Choreography Demo Button -->
+                    <button id="btnDemoBlocker" class="w-full py-2 px-2.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 border border-amber-400/40 text-amber-200 font-bold text-[10.5px] flex items-center justify-center gap-1.5 transition active:scale-[0.98]">
+                        ⚡ Blokaj Senaryosunu Test Et
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. 200 cm İstif & Forklift Motoru -->
+            <div class="liquid-card rounded-2xl p-3 space-y-2.5">
+                <!-- 200 cm Toggle -->
+                <div class="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+                    <div>
+                        <div class="text-xs font-bold text-white">200 cm (4'lü İstif) Modu</div>
+                        <p id="stackRulePreview" class="text-[9.5px] text-slate-400 mt-0.5">Kural: <strong class="text-sky-300">4 → 2+2</strong> (165 cm)</p>
+                    </div>
+                    <button id="toggle200cmBtn" role="switch" aria-checked="false" class="switch-track w-11 h-6 rounded-full bg-slate-800 p-0.5 shrink-0 cursor-pointer relative border border-white/15">
+                        <div id="toggle200cmThumb" class="switch-thumb w-5 h-5 rounded-full bg-white shadow-md"></div>
+                    </button>
+                </div>
+
+                <!-- Forklift Toggle -->
+                <div class="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+                    <div>
+                        <div class="text-xs font-bold text-amber-300">🚜 Forklift Animasyonu</div>
+                        <p id="engineModeSub" class="text-[9.5px] text-slate-400 mt-0.5">Açık: Çarpışmasız 3D Forklift</p>
+                    </div>
+                    <button id="toggleForkliftBtn" role="switch" aria-checked="true" class="switch-track w-11 h-6 rounded-full bg-amber-500 p-0.5 shrink-0 cursor-pointer relative border border-amber-300">
+                        <div id="toggleForkliftThumb" class="switch-thumb w-5 h-5 rounded-full bg-white shadow-md" style="transform: translateX(20px);"></div>
+                    </button>
+                </div>
+
+                <!-- Speed Selector -->
+                <div class="flex items-center justify-between">
+                    <span class="text-[10.5px] text-slate-400 font-semibold">Animasyon Hızı</span>
+                    <div class="flex gap-1 bg-slate-950/80 p-0.5 rounded-lg border border-white/10">
+                        <button data-speed="0.55" class="speed-btn px-2 py-0.5 rounded-md text-[10px] font-bold text-slate-400 hover:text-white transition">0.5x</button>
+                        <button data-speed="1.0" class="speed-btn px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-500 text-white transition">1x Akıcı</button>
+                        <button data-speed="1.6" class="speed-btn px-2 py-0.5 rounded-md text-[10px] font-bold text-slate-400 hover:text-white transition">1.6x</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Görsel Katmanlar & Sahne -->
+            <div class="liquid-card rounded-2xl p-3 space-y-2">
+                <label class="text-[10.5px] font-bold uppercase tracking-wider text-slate-300 block">4. Görsel Katmanlar & Sahne</label>
+                <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+                    <label class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-white/10 cursor-pointer">
+                        <span class="text-slate-200 font-medium">Kapı / Tente Açık</span>
+                        <input id="toggleDoors" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-500 cursor-pointer">
+                    </label>
+                    <label class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-white/10 cursor-pointer">
+                        <span class="text-slate-200 font-medium">X-Ray Şeffaf</span>
+                        <input id="toggleXray" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-500 cursor-pointer">
+                    </label>
+                    <label class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-white/10 cursor-pointer">
+                        <span class="text-slate-200 font-medium">Hava Yastığı</span>
+                        <input id="toggleDunnage" type="checkbox" class="w-3.5 h-3.5 accent-amber-500 cursor-pointer">
+                    </label>
+                    <label class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-white/10 cursor-pointer">
+                        <span class="text-slate-200 font-medium">3D CoG Küre</span>
+                        <input id="toggleCoG" type="checkbox" checked class="w-3.5 h-3.5 accent-emerald-500 cursor-pointer">
+                    </label>
+                    <label class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-white/10 cursor-pointer">
+                        <span class="text-slate-200 font-medium">Ölçü & Etiket</span>
+                        <input id="toggleDims" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-500 cursor-pointer">
+                    </label>
+                    <label class="flex items-center justify-between p-2 rounded-lg bg-slate-950/60 border border-white/10 cursor-pointer">
+                        <span class="text-slate-200 font-medium">Aydınlık Sahne</span>
+                        <input id="toggleLightTheme" type="checkbox" class="w-3.5 h-3.5 accent-amber-400 cursor-pointer">
+                    </label>
+                </div>
+            </div>
+
+        </div>
+    </aside>
+
+    <!-- ========================================================= -->
+    <!-- CENTER 3D VIEWPORT                                         -->
+    <!-- ========================================================= -->
+    <main class="flex-1 relative flex flex-col h-full bg-[#060a13] overflow-hidden min-w-0">
+
+        <!-- Top-Center Live Choreography Status Pill -->
+        <div class="absolute top-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-2 max-w-[92%]">
+            <div class="pointer-events-auto liquid-glass flex items-center gap-2.5 px-4 py-2 rounded-2xl text-[11px] font-bold text-slate-100">
+                <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+                <span id="statusText" class="truncate">Arkadan Öne • Sağ→Sol Yükleme Hazır</span>
+            </div>
+            <div id="manualBadgePill" class="hidden pointer-events-auto liquid-glass px-3 py-2 rounded-2xl text-[10.5px] font-bold text-violet-300 border-violet-400/40 items-center gap-2">
+                <span>✋ Manuel Düzen Aktif</span>
+                <button id="btnResetManualTop" class="px-1.5 py-0.5 rounded-md bg-violet-500/30 hover:bg-violet-500/50 text-white text-[9.5px] transition">Sıfırla</button>
+            </div>
+        </div>
+
+        <!-- Floating Right Panel Toggle Tab (Desktop) -->
+        <button id="desktopRightToggle" title="Sağ Telemetri Panelini Aç/Kapat" class="hidden lg:flex absolute top-3 right-3 z-30 liquid-glass px-2.5 py-2 rounded-xl text-[11px] font-bold text-sky-300 hover:text-white items-center gap-1.5 transition active:scale-95">
+            <span id="rightToggleIcon">⇥</span>
+            <span>Telemetri</span>
+        </button>
+
+        <!-- Floating Toast Notification -->
+        <div id="toastBanner" class="toast-hidden liquid-glass fixed top-16 left-1/2 z-50 text-white px-4 py-2.5 rounded-2xl border-sky-400/40 flex items-center gap-2.5 text-xs font-semibold max-w-[90vw]">
+            <span id="toastIcon" class="text-base">✨</span>
+            <span id="toastMsg">Optimizasyon Tamamlandı</span>
+        </div>
+
+        <!-- Hover & Drag Tooltips -->
+        <div id="hoverTooltip" class="opacity-0 fixed z-40 liquid-glass px-3 py-2 rounded-xl text-[11px] text-slate-100 border-sky-400/40"></div>
+        <div id="dragTooltip" class="opacity-0 fixed z-50 liquid-glass px-3 py-2 rounded-xl text-[11px] font-bold text-emerald-300 border-emerald-400/50"></div>
+
+        <!-- 3D Canvas Container -->
+        <div id="canvasContainer" class="w-full h-full relative cursor-grab active:cursor-grabbing">
+            <canvas id="threeCanvas" class="w-full h-full block"></canvas>
+            <div id="hudLayer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+        </div>
+
+        <!-- Bottom Floating Glass Toolbar: Camera Presets + Quick Interactive Pills -->
+        <div class="absolute bottom-3 left-3 right-3 z-20 pointer-events-none flex flex-wrap justify-between items-center gap-2">
+            <!-- Camera Presets -->
+            <div class="pointer-events-auto liquid-glass flex flex-wrap items-center gap-1 p-1.5 rounded-xl">
+                <button data-cam="iso" class="cam-btn px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold bg-sky-500 text-white transition">İzometrik</button>
+                <button data-cam="top" class="cam-btn px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold text-slate-300 hover:bg-white/10 transition">Üstten Plan</button>
+                <button data-cam="side" class="cam-btn px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold text-slate-300 hover:bg-white/10 transition">Yandan</button>
+                <button data-cam="door" class="cam-btn px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold text-slate-300 hover:bg-white/10 transition">Kapıdan</button>
+                <button data-cam="follow" class="cam-btn px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold text-emerald-300 hover:bg-white/10 transition">Forklift Takip</button>
+                <button data-cam="orbit360" class="cam-btn px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold text-amber-300 hover:bg-white/10 transition">360° Tur</button>
+            </div>
+
+            <!-- Quick Interactive Toggles -->
+            <div class="pointer-events-auto flex flex-wrap items-center gap-1.5">
+                <button id="quickDragPill" class="liquid-glass px-3 py-1.5 rounded-xl text-[10.5px] font-bold text-emerald-300 border-emerald-400/40 hover:bg-white/10 flex items-center gap-1.5 transition active:scale-95">
+                    <span>✋ Manuel Taşıma: AÇIK</span>
+                </button>
+                <button id="quickEnginePill" class="liquid-glass px-3 py-1.5 rounded-xl text-[10.5px] font-bold text-amber-300 border-amber-400/35 hover:bg-white/10 flex items-center gap-1.5 transition active:scale-95">
+                    <span id="quickEngineLabel">🚜 Forklift</span>
+                </button>
+                <button id="quickAudioPill" class="liquid-glass px-2.5 py-1.5 rounded-xl text-[10.5px] font-bold text-sky-300 hover:bg-white/10 transition active:scale-95" title="Ses Efektleri">
+                    🔊
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- RIGHT SIDEBAR: ULTRA-PREMIUM LIQUID GLASS TELEMETRY (375px)-->
+    <!-- ========================================================= -->
+    <aside id="rightPanel" class="fixed lg:static inset-y-0 right-0 z-40 w-[375px] bg-[#080d1a]/95 backdrop-blur-2xl border-l border-white/12 flex flex-col h-full transform translate-x-full lg:translate-x-0 shadow-2xl lg:shadow-none shrink-0 overflow-hidden">
+        <!-- Right Panel Header -->
+        <div class="p-3.5 border-b border-white/10 flex items-center justify-between shrink-0 bg-gradient-to-r from-sky-500/10 via-transparent to-indigo-500/10">
+            <div>
+                <h2 class="text-xs font-black text-white uppercase tracking-wider flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+                    Canlı Telemetri & Ürün Özeti
+                </h2>
+                <p class="text-[10px] text-slate-400 mt-0.5">Gerçek zamanlı 3D fizik & yük analizi</p>
+            </div>
+            <button id="closeRightBtn" class="lg:hidden p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        <!-- Scrollable 4 Premium Glass Cards -->
+        <div class="flex-1 overflow-y-auto p-3 space-y-3">
+
+            <!-- CARD 1: Akıllı Ürün & Yük Özeti (Hero Card) -->
+            <div class="liquid-card rounded-2xl p-3.5 space-y-3 relative overflow-hidden">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-md bg-gradient-to-r from-sky-500 to-blue-600 text-white font-black text-[9.5px] tracking-wider shadow-sm">PP PORT PILATES</span>
+                        <span id="rtAccessBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-md bg-slate-800/90 text-sky-300 border border-white/10">🔒 Kapalı</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[9px] text-slate-400 font-semibold">VERİM</span>
+                        <span id="rtGradePill" class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-black text-[11px]">A</span>
+                    </div>
+                </div>
+
+                <!-- 4 Elevated Glass KPI Tiles -->
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="liquid-tile rounded-xl p-2.5">
+                        <div class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Toplam Ekipman</div>
+                        <div class="flex items-baseline gap-1 mt-0.5">
+                            <span id="rtQty" class="text-xl font-black text-emerald-400">6</span>
+                            <span class="text-[10px] text-slate-400 font-semibold">adet</span>
+                        </div>
+                    </div>
+                    <div class="liquid-tile rounded-xl p-2.5">
+                        <div class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Aktif Palet</div>
+                        <div class="flex items-baseline gap-1 mt-0.5">
+                            <span id="rtPallets" class="text-xl font-black text-sky-400">2</span>
+                            <span id="rtMaxPallets" class="text-[10px] text-slate-400 font-semibold">/ 4 slot</span>
+                        </div>
+                    </div>
+                    <div class="liquid-tile rounded-xl p-2.5">
+                        <div class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Toplam Ağırlık</div>
+                        <div id="rtGrossKg" class="text-base font-black text-white mt-0.5">620 kg</div>
+                        <div class="text-[9px] text-slate-400">Net <span id="rtNetKg">570</span> + Dara <span id="rtTareKg" class="text-amber-300">50</span></div>
+                    </div>
+                    <div class="liquid-tile rounded-xl p-2.5">
+                        <div class="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Kalan Kapasite</div>
+                        <div id="rtRemCap" class="text-base font-black text-amber-300 mt-0.5">+6 ekipman</div>
+                        <div id="rtGrossVol" class="text-[9px] text-slate-400">7.13 m³ dolu</div>
+                    </div>
+                </div>
+
+                <!-- Inline Editable Unit Weights -->
+                <div class="grid grid-cols-2 gap-2 pt-1 border-t border-white/10">
+                    <div class="flex items-center justify-between bg-slate-950/75 border border-white/10 rounded-lg px-2 py-1">
+                        <span class="text-[9.5px] text-slate-400 font-semibold">1 Ekipman</span>
+                        <div class="flex items-center gap-1">
+                            <input id="unitWeightInput" type="number" min="20" max="500" value="95" class="w-11 bg-transparent text-right text-xs font-extrabold text-sky-300 outline-none">
+                            <span class="text-[9.5px] text-slate-500">kg</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between bg-slate-950/75 border border-white/10 rounded-lg px-2 py-1">
+                        <span class="text-[9.5px] text-slate-400 font-semibold">1 Palet</span>
+                        <div class="flex items-center gap-1">
+                            <input id="palletWeightInput" type="number" min="5" max="100" value="25" class="w-10 bg-transparent text-right text-xs font-extrabold text-amber-300 outline-none">
+                            <span class="text-[9.5px] text-slate-500">kg</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Visual Segmented Stack Distribution Bar -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-[9.5px]">
+                        <span class="text-slate-400 font-semibold">Palet İstif Dağılımı (50×240×90 cm)</span>
+                        <span id="rtStackSummary" class="font-bold text-sky-300">3 + 3</span>
+                    </div>
+                    <div id="stackDistBar" class="flex gap-1 h-2.5 w-full"></div>
+                </div>
+            </div>
+
+            <!-- CARD 2: Canlı Telemetri, CoG & İnteraktif 2D Harita (Drag & Drop) -->
+            <div class="liquid-card rounded-2xl p-3.5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">Canlı Telemetri & 2D Harita</span>
+                    <span id="rtStabilityBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">İdeal Denge ✓</span>
+                </div>
+
+                <!-- 3 Glowing SVG Circular Rings -->
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div class="liquid-tile rounded-xl p-2 flex flex-col items-center">
+                        <svg class="w-12 h-12 -rotate-90" viewBox="0 0 44 44">
+                            <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="4"/>
+                            <circle id="ringVol" cx="22" cy="22" r="18" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="90"/>
+                        </svg>
+                        <div id="ringVolText" class="text-[11px] font-black text-amber-400 -mt-8 mb-3">21.5%</div>
+                        <div class="text-[9px] text-slate-400 font-semibold">Hacim</div>
+                    </div>
+                    <div class="liquid-tile rounded-xl p-2 flex flex-col items-center">
+                        <svg class="w-12 h-12 -rotate-90" viewBox="0 0 44 44">
+                            <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="4"/>
+                            <circle id="ringFloor" cx="22" cy="22" r="18" fill="none" stroke="#10b981" stroke-width="4" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="78"/>
+                        </svg>
+                        <div id="ringFloorText" class="text-[11px] font-black text-emerald-400 -mt-8 mb-3">31.1%</div>
+                        <div class="text-[9px] text-slate-400 font-semibold">Taban</div>
+                    </div>
+                    <div class="liquid-tile rounded-xl p-2 flex flex-col items-center">
+                        <svg class="w-12 h-12 -rotate-90" viewBox="0 0 44 44">
+                            <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="4"/>
+                            <circle id="ringPayload" cx="22" cy="22" r="18" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="110"/>
+                        </svg>
+                        <div id="ringPayloadText" class="text-[11px] font-black text-sky-400 -mt-8 mb-3">2.2%</div>
+                        <div class="text-[9px] text-slate-400 font-semibold">Yük Limiti</div>
+                    </div>
+                </div>
+
+                <!-- CoG Balance Monitor (X & Z) -->
+                <div class="liquid-tile rounded-xl p-2.5 space-y-2 text-[9.5px]">
+                    <div class="flex justify-between items-center">
+                        <span class="text-slate-400 font-bold">AĞIRLIK MERKEZİ (CoG)</span>
+                        <span id="cogCoordsText" class="text-slate-300 font-mono">X:0cm • Z:0cm</span>
+                    </div>
+                    <!-- Ön / Arka -->
+                    <div>
+                        <div class="flex justify-between text-[9px] text-slate-400 mb-0.5">
+                            <span>Arka (-X)</span>
+                            <span id="cogXLabel" class="text-sky-300 font-bold">Dengeli</span>
+                            <span>Kapı (+X)</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-900 rounded-full relative overflow-hidden">
+                            <div class="absolute left-1/2 top-0 bottom-0 w-[1px] bg-white/30"></div>
+                            <div id="cogXDot" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]" style="left: 50%"></div>
+                        </div>
+                    </div>
+                    <!-- Sol / Sağ -->
+                    <div>
+                        <div class="flex justify-between text-[9px] text-slate-400 mb-0.5">
+                            <span>Sol (+Z)</span>
+                            <span id="cogZLabel" class="text-emerald-300 font-bold">Dengeli</span>
+                            <span>Sağ (-Z)</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-900 rounded-full relative overflow-hidden">
+                            <div class="absolute left-1/2 top-0 bottom-0 w-[1px] bg-white/30"></div>
+                            <div id="cogZDot" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" style="left: 50%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Interactive 2D Top-Down Map (ARKA top, KAPI bottom, SOL left, SAĞ right) -->
+                <div class="liquid-tile rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between text-[9px] font-bold text-slate-400">
+                        <span>▲ ARKA DUVAR</span>
+                        <span class="text-sky-300">✋ Sürükle-Bırak ile Taşı</span>
+                        <span>▼ KAPI</span>
+                    </div>
+                    <div class="relative">
+                        <div class="flex justify-between text-[8.5px] font-bold text-slate-500 px-1 mb-1">
+                            <span>SOL HAT</span>
+                            <span>ORTA KANAL</span>
+                            <span class="text-emerald-400">SAĞ HAT</span>
+                        </div>
+                        <div id="map2DGrid" class="relative grid grid-cols-2 gap-2 p-2 rounded-xl bg-slate-950/90 border border-sky-500/30"></div>
+                        <!-- Live CoG Dot Overlay -->
+                        <div id="map2DCogDot" class="hidden pointer-events-none absolute w-3.5 h-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rose-500 border-2 border-white shadow-[0_0_10px_#f43f5e] z-10"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CARD 3: İnteraktif Palet Envanteri -->
+            <div class="liquid-card rounded-2xl p-3.5 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">İnteraktif Palet Envanteri</span>
+                    <button id="btnResetManualSide" class="hidden text-[9.5px] font-bold text-violet-300 hover:text-white underline">Otomatik Dizilime Sıfırla</button>
+                </div>
+                <div id="palletList" class="space-y-1.5 max-h-[200px] overflow-y-auto pr-0.5"></div>
+            </div>
+
+            <!-- CARD 4: Akıllı Lojistik Asistanı & Hızlı Aksiyonlar -->
+            <div class="liquid-card rounded-2xl p-3.5 border-sky-500/25 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">Akıllı Lojistik Asistanı</span>
+                    <span id="rtEngineBadge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">Forklift</span>
+                </div>
+                <div id="smartAdvisoryList" class="space-y-2 text-[10.5px] text-slate-300 leading-snug"></div>
+                <button id="btnCopyPlan" class="w-full py-2 px-3 rounded-xl bg-slate-950/90 hover:bg-sky-500/20 border border-white/12 hover:border-sky-400/45 text-sky-300 font-bold text-[11px] flex items-center justify-center gap-1.5 transition active:scale-95">
+                    📋 Yükleme Planını Kopyala
+                </button>
+            </div>
+
+        </div>
+    </aside>
+
+    <script>
+    /**
+     * PORT PILATES — 3D Konteyner & Tenteli Araç Akıllı Yükleme Simülatörü
+     * Single-file Three.js r128 application
+     */
+
+    // ==========================================
+    // 1. CONSTANTS & STATE
+    // ==========================================
+    const FIXED = {
+        BOX_H: 50, BOX_L: 240, BOX_W: 90,
+        PALLET_H: 15, PALLET_L: 240, PALLET_W: 90
+    };
+
+    const CONTAINERS = {
+        '20dc':    { name: "20' Standart (DC)", short: "20' DC", L: 589.8, W: 235.2, H: 239.3, doorW: 234.0, doorH: 228.0, vol: 33.2, maxKg: 28200, nx: 2, maxPallets: 4 },
+        '20hc':    { name: "20' High Cube (HC)", short: "20' HC", L: 589.8, W: 235.2, H: 269.8, doorW: 234.0, doorH: 258.0, vol: 37.4, maxKg: 28000, nx: 2, maxPallets: 4 },
+        '40dc':    { name: "40' Standart (DC)", short: "40' DC", L: 1203.2, W: 235.2, H: 239.3, doorW: 234.0, doorH: 228.0, vol: 67.7, maxKg: 26500, nx: 5, maxPallets: 10 },
+        '40hc':    { name: "40' High Cube (HC)", short: "40' HC", L: 1203.2, W: 235.2, H: 269.8, doorW: 234.0, doorH: 258.0, vol: 76.4, maxKg: 26460, nx: 5, maxPallets: 10 },
+        'tenteli': { name: "Tenteli Tır (13.6m Dorse)", short: "13.6m Tenteli", L: 1360.0, W: 248.0, H: 270.0, doorW: 245.0, doorH: 265.0, vol: 91.0, maxKg: 24000, nx: 5, maxPallets: 10 }
+    };
+
+    const state = {
+        containerKey: '20dc',
+        accessMode: 'closed', // 'closed' | 'tenteli'
+        qty: 6,
+        unitKg: 95,
+        palletTareKg: 25,
+        allow200cm: false,
+        forkliftEnabled: true,
+        dragModeEnabled: true,
+        isManualLayout: false,
+        slotContents: [3, 3, 0, 0], // boxCount per container slot
+        overflowStacks: [],         // boxCounts that don't fit inside
+        speedMult: 1.0,
+        doorsOpen: true,
+        xray: true,
+        showDunnage: false,
+        showCoG: true,
+        showDims: true,
+        lightTheme: false,
+        audioEnabled: true,
+        followForklift: false,
+        orbit360: false,
+        selectedSlotIdx: -1,
+        rightPanelOpen: true,
+        isBusy: false
+    };
+
+    const easeInOutCubic = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const easeInOutSine = t => -(Math.cos(Math.PI * t) - 1) / 2;
+    const easeOutQuint = t => 1 - Math.pow(1 - t, 5);
+
+    // ==========================================
+    // 2. WEB AUDIO SYNTHESIZER
+    // ==========================================
+    const AudioFX = {
+        ctx: null,
+        init() {
+            if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+                this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        },
+        playHydraulic(dur = 0.4, f0 = 92, f1 = 132) {
+            if (!state.audioEnabled) return;
+            this.init(); if (!this.ctx) return;
+            const t = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator(), flt = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(f0, t); osc.frequency.linearRampToValueAtTime(f1, t + dur);
+            flt.type = 'lowpass'; flt.frequency.setValueAtTime(220, t);
+            g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.028, t + 0.08); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            osc.connect(flt).connect(g).connect(this.ctx.destination);
+            osc.start(t); osc.stop(t + dur + 0.02);
+        },
+        playHoloBeam(dur = 0.55, f0 = 320, f1 = 540) {
+            if (!state.audioEnabled) return;
+            this.init(); if (!this.ctx) return;
+            const t = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+            osc.type = 'sine'; osc.frequency.setValueAtTime(f0, t); osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+            g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.036, t + 0.1); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            osc.connect(g).connect(this.ctx.destination);
+            osc.start(t); osc.stop(t + dur + 0.02);
+        },
+        playSoftSeat() {
+            if (!state.audioEnabled) return;
+            this.init(); if (!this.ctx) return;
+            const t = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+            osc.type = 'sine'; osc.frequency.setValueAtTime(112, t); osc.frequency.exponentialRampToValueAtTime(52, t + 0.14);
+            g.gain.setValueAtTime(0.085, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+            osc.connect(g).connect(this.ctx.destination);
+            osc.start(t); osc.stop(t + 0.17);
+        },
+        playComplete() {
+            if (!state.audioEnabled) return;
+            this.init(); if (!this.ctx) return;
+            const t = this.ctx.currentTime;
+            [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+                osc.type = 'triangle'; osc.frequency.setValueAtTime(freq, t + i * 0.07);
+                g.gain.setValueAtTime(0.045, t + i * 0.07); g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.38);
+                osc.connect(g).connect(this.ctx.destination);
+                osc.start(t + i * 0.07); osc.stop(t + i * 0.07 + 0.4);
+            });
+        }
+    };
+
+    // ==========================================
+    // 3. BALANCED PALLETIZATION & BACK-TO-FRONT RIGHT-TO-LEFT SLOTS
+    // ==========================================
+    function distributeItems(totalItems, allow200cm) {
+        if (totalItems <= 0) return [];
+        if (totalItems <= 3) return [totalItems];
+        const maxPer = allow200cm ? 4 : 3;
+        const p = Math.ceil(totalItems / maxPer);
+        const base = Math.floor(totalItems / p);
+        const rem = totalItems % p;
+        const res = [];
+        for (let i = 0; i < p; i++) res.push(i < rem ? base + 1 : base);
+        return res;
+    }
+
+    function getSlotsForContainer(contKey) {
+        const cont = CONTAINERS[contKey];
+        const L = cont.L / 100, W = cont.W / 100, pL = FIXED.PALLET_L / 100;
+        const zRight = -W / 2 + 0.45 + 0.02; // Right side (-Z)
+        const zLeft  =  W / 2 - 0.45 - 0.02; // Left side (+Z)
+        const slots = [];
+        for (let r = 0; r < cont.nx; r++) {
+            const x = -L / 2 + r * pL + pL / 2;
+            const rowName = r === 0 ? 'Arka' : (r === cont.nx - 1 ? 'Ön' : `Sıra ${r + 1}`);
+            // col 0 = RIGHT (-Z), col 1 = LEFT (+Z)
+            slots.push({ slotIdx: r * 2,     row: r, col: 0, lane: 'right', x, z: zRight, label: `Sağ ${rowName}` });
+            slots.push({ slotIdx: r * 2 + 1, row: r, col: 1, lane: 'left',  x, z: zLeft,  label: `Sol ${rowName}` });
+        }
+        return slots;
+    }
+
+    function getStagingSlotPos(stageIdx) {
+        const cont = CONTAINERS[state.containerKey];
+        const L = cont.L / 100, W = cont.W / 100;
+        const baseX = L / 2 + 2.8;
+        const zRight = -W / 2 + 0.47;
+        const zLeft  =  W / 2 - 0.47;
+        const row = Math.floor(stageIdx / 2);
+        const col = stageIdx % 2;
+        return { x: baseX + row * 2.6, z: col === 0 ? zRight : zLeft };
+    }
+
+    function computeMetrics() {
+        const cont = CONTAINERS[state.containerKey];
+        const slots = getSlotsForContainer(state.containerKey);
+        const occupied = [];
+        let insideBoxes = 0, totalNetKg = 0, totalTareKg = 0, totalProdVol = 0, totalGrossVol = 0, maxH = 0;
+
+        slots.forEach((slot, idx) => {
+            const boxCount = state.slotContents[idx] || 0;
+            if (boxCount > 0) {
+                const prodH = boxCount * FIXED.BOX_H;
+                const totalH = FIXED.PALLET_H + prodH;
+                const netKg = boxCount * state.unitKg;
+                const grossKg = netKg + state.palletTareKg;
+                const prodVol = (FIXED.BOX_L * FIXED.BOX_W * prodH) / 1e6;
+                const grossVol = (FIXED.PALLET_L * FIXED.PALLET_W * totalH) / 1e6;
+                insideBoxes += boxCount;
+                totalNetKg += netKg;
+                totalTareKg += state.palletTareKg;
+                totalProdVol += prodVol;
+                totalGrossVol += grossVol;
+                if (totalH > maxH) maxH = totalH;
+                occupied.push({ ...slot, boxCount, prodH, totalH, netKg, grossKg, prodVol, grossVol });
+            }
+        });
+
+        const totalGrossKg = totalNetKg + totalTareKg;
+        const maxEquip = cont.maxPallets * (state.allow200cm ? 4 : 3);
+        const remCap = Math.max(0, maxEquip - insideBoxes);
+        const volUtil = (totalGrossVol / cont.vol) * 100;
+        const floorUtil = (occupied.length * FIXED.PALLET_L * FIXED.PALLET_W) / (cont.L * cont.W) * 100;
+        const payloadPct = (totalGrossKg / cont.maxKg) * 100;
+
+        // 3D Center of Gravity (CoG)
+        let cogX = 0, cogY = 0.6, cogZ = 0;
+        if (totalGrossKg > 0) {
+            let sx = 0, sy = 0, sz = 0;
+            occupied.forEach(p => {
+                sx += p.x * p.grossKg;
+                sy += (p.totalH / 200) * p.grossKg;
+                sz += p.z * p.grossKg;
+            });
+            cogX = sx / totalGrossKg;
+            cogY = sy / totalGrossKg;
+            cogZ = sz / totalGrossKg;
+        }
+        const cogXcm = Math.round(cogX * 100);
+        const cogZcm = Math.round(cogZ * 100);
+
+        let stability = 'İdeal Denge ✓';
+        if (occupied.length === 0) stability = 'Boş';
+        else if (Math.abs(cogZcm) > 35) stability = cogZcm < 0 ? 'Sağa Ağırlıklı' : 'Sola Ağırlıklı';
+        else if (Math.abs(cogXcm) > (cont.L * 0.22)) stability = cogXcm < 0 ? 'Arkaya Ağırlıklı' : 'Öne Ağırlıklı';
+
+        let grade = 'C';
+        if (volUtil >= 55) grade = 'A+';
+        else if (volUtil >= 38) grade = 'A';
+        else if (volUtil >= 20) grade = 'B';
+
+        return {
+            cont, slots, occupied, insideBoxes, totalNetKg, totalTareKg, totalGrossKg,
+            totalProdVol, totalGrossVol, maxH, maxEquip, remCap,
+            volUtil, floorUtil, payloadPct, grade, stability,
+            cog: { x: cogX, y: cogY, z: cogZ, xCm: cogXcm, zCm: cogZcm }
+        };
+    }
+
+    // ==========================================
+    // 4. THREE.JS STUDIO SCENE & TEXTURES
+    // ==========================================
+    let scene, camera, renderer, groundMesh, gridHelper;
+    let containerGroup, floorMarkGroup, cargoGroup, dunnageGroup, cogGroup, fxGroup, dragPadsGroup;
+    let doorPivots = [], curtainGroups = [];
+    let doorOpenFrac = 1.0, curtainOpenFrac = 0.0;
+    let texCartonLong, texCartonShort, texWood, texFloor, texCorrugated;
+    let hudElements = [];
+    let liveSlots = []; // array of length cont.maxPallets: null or palletRecord
+    let fxRings = [], fxParticles = [], fxTweens = [];
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2(-99, -99);
+    let hoveredSlotIdx = -1;
+
+    // 3D Drag & Drop State
+    const drag3D = {
+        active: false,
+        sourceSlotIdx: -1,
+        targetSlotIdx: -1,
+        rec: null,
+        plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
+        hitPoint: new THREE.Vector3(),
+        padMeshes: []
+    };
+
+    const camCtrl = {
+        target: new THREE.Vector3(0.4, 1.0, 0),
+        spherical: new THREE.Spherical(11.2, Math.PI / 2.85, Math.PI / 4.2),
+        desiredSpherical: new THREE.Spherical(11.2, Math.PI / 2.85, Math.PI / 4.2),
+        desiredTarget: new THREE.Vector3(0.4, 1.0, 0),
+        isDragging: false, isPanning: false, dragMoved: false, prevX: 0, prevY: 0
+    };
+
+    function createCartonTexture(isLongSide) {
+        const w = isLongSide ? 1024 : 512, h = 320;
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, '#c69b6c'); grad.addColorStop(0.5, '#b68958'); grad.addColorStop(1, '#9d7142');
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(55, 32, 12, 0.045)';
+        for (let i = 0; i < 320; i++) ctx.fillRect(Math.random() * w, Math.random() * h, 14, 2);
+        ctx.strokeStyle = 'rgba(65, 40, 18, 0.38)'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, w - 4, h - 4);
+
+        const logoX = isLongSide ? 130 : 48, logoY = 64;
+        ctx.strokeStyle = '#1f1b18'; ctx.lineWidth = 5; ctx.strokeRect(logoX, logoY, 84, 84);
+        ctx.fillStyle = '#1f1b18'; ctx.font = 'bold 48px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('PP', logoX + 42, logoY + 45);
+        ctx.textAlign = 'left'; ctx.font = isLongSide ? 'bold 72px Georgia, serif' : 'bold 46px Georgia, serif';
+        ctx.fillText('PORT PILATES', logoX + 104, logoY + 34);
+        ctx.font = isLongSide ? 'italic 24px Inter, sans-serif' : 'italic 16px Inter, sans-serif';
+        ctx.fillStyle = '#2d2620'; ctx.fillText('"high quality and healthy living"', logoX + 106, logoY + 76);
+
+        const iconY = h - 56, startIX = isLongSide ? w - 340 : w - 220, iconSize = 36;
+        const icons = ['↑↑', '☂', '🍷', 'CE', '♻'];
+        ctx.strokeStyle = '#1f1b18'; ctx.fillStyle = '#1f1b18'; ctx.lineWidth = 2.5;
+        ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        icons.forEach((ic, idx) => {
+            const ix = startIX + idx * (iconSize + 8);
+            ctx.strokeRect(ix, iconY, iconSize, iconSize);
+            ctx.fillText(ic, ix + iconSize / 2, iconY + iconSize / 2 + 1);
+        });
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.anisotropy = 4;
+        return tex;
+    }
+
+    function createWoodTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256; canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#d6b685'; ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = 'rgba(120, 82, 35, 0.28)'; ctx.lineWidth = 2;
+        for (let y = 0; y < 256; y += 8) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y + (Math.random() - 0.5) * 4); ctx.stroke();
+        }
+        return new THREE.CanvasTexture(canvas);
+    }
+
+    function createFloorTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512; canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#5e4b38'; ctx.fillRect(0, 0, 512, 256);
+        for (let y = 0; y < 256; y += 32) {
+            ctx.fillStyle = y % 64 === 0 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.03)';
+            ctx.fillRect(0, y, 512, 30);
+            ctx.fillStyle = 'rgba(20,14,8,0.4)'; ctx.fillRect(0, y + 30, 512, 2);
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(4, 2);
+        return tex;
+    }
+
+    function createCorrugatedTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256; canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        for (let x = 0; x < 256; x += 16) {
+            const g = ctx.createLinearGradient(x, 0, x + 16, 0);
+            g.addColorStop(0, '#132742'); g.addColorStop(0.35, '#21426b');
+            g.addColorStop(0.5, '#2a5282'); g.addColorStop(0.85, '#162f4f'); g.addColorStop(1, '#0f2036');
+            ctx.fillStyle = g; ctx.fillRect(x, 0, 16, 256);
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(8, 1);
+        return tex;
+    }
+
+    function createSlotDecalTexture(num, label, isRight) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512; canvas.height = 200;
+        const ctx = canvas.getContext('2d');
+        ctx.strokeStyle = isRight ? 'rgba(52, 211, 153, 0.55)' : 'rgba(56, 189, 248, 0.50)';
+        ctx.lineWidth = 6; ctx.setLineDash([14, 10]);
+        ctx.strokeRect(8, 8, 496, 184);
+        ctx.fillStyle = isRight ? 'rgba(16, 185, 129, 0.08)' : 'rgba(56, 189, 248, 0.07)';
+        ctx.fillRect(8, 8, 496, 184);
+        ctx.fillStyle = isRight ? 'rgba(167, 243, 208, 0.85)' : 'rgba(186, 230, 253, 0.85)';
+        ctx.font = 'bold 42px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(`#${num} ${label.toUpperCase()}`, 256, 100);
+        return new THREE.CanvasTexture(canvas);
+    }
+
+    function createStagingBayTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512; canvas.height = 384;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.07)';
+        ctx.fillRect(0, 0, 512, 384);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+        ctx.lineWidth = 10; ctx.setLineDash([22, 14]);
+        ctx.strokeRect(10, 10, 492, 364);
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.82)';
+        ctx.font = 'bold 28px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('GEÇİCİ BEKLEME ALANI', 256, 192);
+        return new THREE.CanvasTexture(canvas);
+    }
+
+    function initThree() {
+        const canvas = document.getElementById('threeCanvas');
+        const container = document.getElementById('canvasContainer');
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x080d19);
+        scene.fog = new THREE.FogExp2(0x080d19, 0.017);
+
+        camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 140);
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+
+        scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.75));
+        const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.05);
+        keyLight.position.set(12, 18, 12);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.width = 2048; keyLight.shadow.mapSize.height = 2048;
+        keyLight.shadow.camera.near = 1; keyLight.shadow.camera.far = 50;
+        const d = 16;
+        keyLight.shadow.camera.left = -d; keyLight.shadow.camera.right = d;
+        keyLight.shadow.camera.top = d; keyLight.shadow.camera.bottom = -d;
+        keyLight.shadow.bias = -0.0005;
+        scene.add(keyLight);
+
+        const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+        rimLight.position.set(-10, 8, -10);
+        scene.add(rimLight);
+
+        groundMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(120, 120),
+            new THREE.MeshStandardMaterial({ color: 0x0c1424, roughness: 0.46, metalness: 0.22 })
+        );
+        groundMesh.rotation.x = -Math.PI / 2;
+        groundMesh.position.y = -0.04;
+        groundMesh.receiveShadow = true;
+        scene.add(groundMesh);
+
+        gridHelper = new THREE.GridHelper(60, 60, 0x1e3a5f, 0x142035);
+        gridHelper.position.y = -0.03;
+        scene.add(gridHelper);
+
+        containerGroup = new THREE.Group();
+        floorMarkGroup = new THREE.Group();
+        cargoGroup = new THREE.Group();
+        dunnageGroup = new THREE.Group();
+        cogGroup = new THREE.Group();
+        fxGroup = new THREE.Group();
+        dragPadsGroup = new THREE.Group();
+        scene.add(containerGroup, floorMarkGroup, cargoGroup, dunnageGroup, cogGroup, fxGroup, dragPadsGroup);
+
+        texCartonLong = createCartonTexture(true);
+        texCartonShort = createCartonTexture(false);
+        texWood = createWoodTexture();
+        texFloor = createFloorTexture();
+        texCorrugated = createCorrugatedTexture();
+
+        buildForklift();
+        setupPointerControls(canvas);
+        window.addEventListener('resize', onResize);
+    }
+
+    function disposeGroup(group) {
+        while (group.children.length > 0) {
+            const obj = group.children[0];
+            group.remove(obj);
+            obj.traverse(child => {
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) {
+                    if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+                    else child.material.dispose();
+                }
+            });
+        }
+    }
+
+    // ==========================================
+    // 5. ARTICULATED 3D INDUSTRIAL FORKLIFT
+    // ==========================================
+    const forklift = {
+        root: null, carriage: null, innerMast: null, payloadSlot: null,
+        wheels: [], beaconLight: null, beaconDome: null,
+        forkY: 0.04, lastX: 0, lastZ: 0, active: false
+    };
+
+    function buildForklift() {
+        const root = new THREE.Group();
+        const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.25 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.45 });
+        const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.75 });
+        const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, metalness: 0.1 });
+
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.52, 1.06), yellowMat);
+        chassis.position.set(0.85, 0.42, 0); chassis.castShadow = true; root.add(chassis);
+        const cw = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 1.04), darkMat);
+        cw.position.set(1.68, 0.48, 0); cw.castShadow = true; root.add(cw);
+
+        const pilGeo = new THREE.CylinderGeometry(0.028, 0.028, 1.28, 8);
+        [[0.32, -0.45], [0.32, 0.45], [1.45, -0.45], [1.45, 0.45]].forEach(p => {
+            const pil = new THREE.Mesh(pilGeo, darkMat); pil.position.set(p[0], 1.28, p[1]); root.add(pil);
+        });
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.06, 0.98), darkMat);
+        roof.position.set(0.88, 1.94, 0); root.add(roof);
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.44, 0.42), tireMat);
+        seat.position.set(1.08, 0.88, 0); root.add(seat);
+
+        const beaconDome = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.055, 0.065, 0.12, 12),
+            new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.3 })
+        );
+        beaconDome.position.set(1.32, 2.03, 0); root.add(beaconDome);
+        const beaconLight = new THREE.PointLight(0xf59e0b, 1.1, 5.5);
+        beaconLight.position.set(1.32, 2.15, 0); root.add(beaconLight);
+        forklift.beaconDome = beaconDome; forklift.beaconLight = beaconLight;
+
+        const ledMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+        const coneMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false });
+        [-0.36, 0.36].forEach(z => {
+            const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.1), ledMat);
+            lamp.position.set(0.28, 1.72, z); root.add(lamp);
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.5, 12, 1, true), coneMat);
+            cone.rotation.z = -Math.PI / 2 - 0.18; cone.position.set(-1.0, 1.45, z); root.add(cone);
+        });
+
+        const blueSpot = new THREE.Mesh(
+            new THREE.CircleGeometry(0.48, 24),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.34, depthWrite: false })
+        );
+        blueSpot.rotation.x = -Math.PI / 2; blueSpot.position.set(2.95, 0.02, 0); root.add(blueSpot);
+
+        const wheelPos = [
+            { x: 0.34, z: -0.54, r: 0.26 }, { x: 0.34, z: 0.54, r: 0.26 },
+            { x: 1.52, z: -0.48, r: 0.21 }, { x: 1.52, z: 0.48, r: 0.21 }
+        ];
+        forklift.wheels = [];
+        wheelPos.forEach(wp => {
+            const wg = new THREE.Group(); wg.position.set(wp.x, wp.r, wp.z);
+            const tire = new THREE.Mesh(new THREE.CylinderGeometry(wp.r, wp.r, 0.18, 18), tireMat);
+            tire.rotation.x = Math.PI / 2; wg.add(tire);
+            wg.add(new THREE.Mesh(new THREE.BoxGeometry(wp.r * 1.1, 0.06, 0.19), yellowMat));
+            root.add(wg); forklift.wheels.push({ group: wg, radius: wp.r });
+        });
+
+        [-0.36, 0.36].forEach(z => {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.02, 0.08), darkMat);
+            rail.position.set(0.05, 1.05, z); root.add(rail);
+        });
+        const innerMast = new THREE.Group();
+        [-0.30, 0.30].forEach(z => {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.9, 0.06), steelMat);
+            rail.position.set(0.02, 1.02, z); innerMast.add(rail);
+        });
+        root.add(innerMast); forklift.innerMast = innerMast;
+
+        const carriage = new THREE.Group();
+        const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.65, 0.88), darkMat);
+        backrest.position.set(-0.04, 0.35, 0); carriage.add(backrest);
+        [-0.28, 0.28].forEach(z => {
+            const fork = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.04, 0.11), steelMat);
+            fork.position.set(-1.12, 0.02, z); carriage.add(fork);
+        });
+
+        const payloadSlot = new THREE.Group();
+        payloadSlot.position.set(-1.25, 0.04, 0);
+        carriage.add(payloadSlot);
+
+        root.add(carriage);
+        forklift.carriage = carriage; forklift.payloadSlot = payloadSlot; forklift.root = root;
+        scene.add(root);
+        parkForkliftImmediate();
+    }
+
+    function getForkliftParkX() {
+        return CONTAINERS[state.containerKey].L / 200 + 5.8;
+    }
+
+    function parkForkliftImmediate() {
+        const px = getForkliftParkX();
+        forklift.root.position.set(px, 0, 0);
+        forklift.root.rotation.y = 0;
+        forklift.lastX = px; forklift.lastZ = 0;
+        setForkliftHeight(0.04);
+        forklift.root.visible = state.forkliftEnabled;
+    }
+
+    function setForkliftHeight(y) {
+        forklift.forkY = Math.max(0.04, y);
+        forklift.carriage.position.y = forklift.forkY;
+        forklift.innerMast.position.y = Math.max(0, forklift.forkY - 0.75);
+    }
+
+    // ==========================================
+    // 6. CONTAINER, TENTELI CURTAINS, FLOOR MARKINGS & CoG
+    // ==========================================
+    function buildContainerMesh() {
+        disposeGroup(containerGroup);
+        disposeGroup(floorMarkGroup);
+        doorPivots = [];
+        curtainGroups = [];
+
+        const cont = CONTAINERS[state.containerKey];
+        const L = cont.L / 100, W = cont.W / 100, H = cont.H / 100, wallT = 0.06;
+        const isTenteli = state.accessMode === 'tenteli';
+
+        // Floor
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(L, 0.08, W), new THREE.MeshStandardMaterial({ map: texFloor, roughness: 0.85 }));
+        floor.position.set(0, -0.04, 0); floor.receiveShadow = true;
+        containerGroup.add(floor);
+
+        // Steel Frame
+        const frameMat = new THREE.MeshStandardMaterial({ color: isTenteli ? 0x334155 : 0x1e3a5f, metalness: 0.5, roughness: 0.42 });
+        [[-L/2 - wallT/2, -W/2 - wallT/2], [-L/2 - wallT/2, W/2 + wallT/2], [L/2 + wallT/2, -W/2 - wallT/2], [L/2 + wallT/2, W/2 + wallT/2]].forEach(p => {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(0.09, H + 0.12, 0.09), frameMat);
+            m.position.set(p[0], H / 2, p[1]); containerGroup.add(m);
+        });
+        [[-W/2 - wallT/2, H + 0.03], [W/2 + wallT/2, H + 0.03], [-W/2 - wallT/2, -0.04], [W/2 + wallT/2, -0.04]].forEach(r => {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(L + 0.16, 0.08, 0.08), frameMat);
+            m.position.set(0, r[1], r[0]); containerGroup.add(m);
+        });
+        [[-L/2 - wallT/2, H + 0.03], [L/2 + wallT/2, H + 0.03], [-L/2 - wallT/2, -0.04], [L/2 + wallT/2, -0.04]].forEach(r => {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, W + 0.16), frameMat);
+            m.position.set(r[0], r[1], 0); containerGroup.add(m);
+        });
+
+        const wallMat = new THREE.MeshStandardMaterial({
+            map: texCorrugated,
+            color: state.xray ? 0x38bdf8 : 0xffffff,
+            transparent: state.xray,
+            opacity: state.xray ? 0.13 : 0.96,
+            metalness: 0.4, roughness: 0.5, side: THREE.DoubleSide, depthWrite: !state.xray
+        });
+
+        // Back Wall & Roof
+        const backWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, H, W), wallMat);
+        backWall.position.set(-L/2 - wallT/2, H/2, 0); containerGroup.add(backWall);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(L, wallT, W), wallMat);
+        roof.position.set(0, H + wallT/2, 0); containerGroup.add(roof);
+
+        if (isTenteli) {
+            // Sliding Tarpaulin Curtains on BOTH sides (-Z and +Z)
+            const curtainMat = new THREE.MeshStandardMaterial({
+                color: 0x0ea5e9, transparent: true, opacity: state.xray ? 0.25 : 0.88,
+                roughness: 0.65, side: THREE.DoubleSide, depthWrite: !state.xray
+            });
+            [-1, 1].forEach(side => {
+                const cGroup = new THREE.Group();
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(L - 0.1, H - 0.08, 0.03), curtainMat);
+                mesh.position.set(L / 2 - 0.05, H / 2, 0); // pivot at -L/2 so scaling X accordions toward back!
+                cGroup.add(mesh);
+                cGroup.position.set(-L / 2, 0, side * (W / 2 + 0.04));
+                containerGroup.add(cGroup);
+                curtainGroups.push(cGroup);
+            });
+            curtainOpenFrac = state.doorsOpen ? 1 : 0;
+            updateCurtainScale(curtainOpenFrac);
+        } else {
+            // Solid/X-Ray Steel Side Walls
+            [-1, 1].forEach(side => {
+                const wMesh = new THREE.Mesh(new THREE.BoxGeometry(L, H, wallT), wallMat);
+                wMesh.position.set(0, H/2, side * (W/2 + wallT/2));
+                containerGroup.add(wMesh);
+            });
+        }
+
+        const wire = new THREE.LineSegments(
+            new THREE.EdgesGeometry(new THREE.BoxGeometry(L, H, W)),
+            new THREE.LineBasicMaterial({ color: isTenteli ? 0x10b981 : 0x38bdf8, transparent: true, opacity: state.xray ? 0.48 : 0.18 })
+        );
+        wire.position.set(0, H/2, 0); containerGroup.add(wire);
+
+        // Double Rear Doors
+        const doorW = W / 2 - 0.02;
+        const doorMat = new THREE.MeshStandardMaterial({ map: texCorrugated, metalness: 0.45, roughness: 0.48 });
+        const barMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.22 });
+        [-1, 1].forEach(side => {
+            const pivot = new THREE.Group();
+            pivot.position.set(L/2 + wallT/2, H/2, side * (W/2 + wallT/2));
+            const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.05, H - 0.06, doorW), doorMat);
+            doorMesh.position.set(0, 0, -side * (doorW / 2)); pivot.add(doorMesh);
+            const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, H - 0.2, 8), barMat);
+            bar.position.set(0.04, 0, -side * (doorW * 0.72)); pivot.add(bar);
+            containerGroup.add(pivot);
+            doorPivots.push({ pivot, side });
+        });
+        doorOpenFrac = state.doorsOpen ? 1 : 0;
+        updateDoorAngles(doorOpenFrac);
+
+        // Floor Slot Markings (#1 SAĞ ARKA, #2 SOL ARKA...)
+        const slots = getSlotsForContainer(state.containerKey);
+        slots.forEach((s, idx) => {
+            const decal = new THREE.Mesh(
+                new THREE.PlaneGeometry(FIXED.PALLET_L / 100 - 0.04, FIXED.PALLET_W / 100 - 0.02),
+                new THREE.MeshBasicMaterial({ map: createSlotDecalTexture(idx + 1, s.label, s.lane === 'right'), transparent: true, depthWrite: false })
+            );
+            decal.rotation.x = -Math.PI / 2;
+            decal.position.set(s.x, 0.008, s.z);
+            floorMarkGroup.add(decal);
+        });
+
+        // Temporary Staging Bay outside Rear Doors (+X)
+        const stagePlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.8, W + 0.3),
+            new THREE.MeshBasicMaterial({ map: createStagingBayTexture(), transparent: true, depthWrite: false })
+        );
+        stagePlane.rotation.x = -Math.PI / 2;
+        stagePlane.position.set(L / 2 + 2.8, 0.006, 0);
+        floorMarkGroup.add(stagePlane);
+    }
+
+    function updateDoorAngles(frac) {
+        doorPivots.forEach(({ pivot, side }) => { pivot.rotation.y = side * frac * (Math.PI * 0.72); });
+    }
+    function updateCurtainScale(frac) {
+        curtainGroups.forEach(cg => { cg.scale.x = Math.max(0.07, 1 - frac * 0.93); });
+    }
+
+    function buildDunnage(metrics) {
+        disposeGroup(dunnageGroup);
+        if (!state.showDunnage || metrics.occupied.length === 0) return;
+        const cont = metrics.cont, L = cont.L / 100, W = cont.W / 100;
+        // Center dunnage channel between Right (-Z) and Left (+Z) lanes
+        const gapW = W - 1.84;
+        const bagThick = Math.max(0.18, Math.min(gapW - 0.06, 0.48));
+        const bagMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.62 });
+        const stripeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+
+        for (let r = 0; r < cont.nx; r++) {
+            const bx = -L / 2 + r * 2.4 + 1.2;
+            const bagGroup = new THREE.Group();
+            const bag = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.15, bagThick), bagMat);
+            bag.castShadow = true; bagGroup.add(bag);
+            bagGroup.add(new THREE.Mesh(new THREE.BoxGeometry(1.01, 0.14, bagThick + 0.01), stripeMat));
+            bagGroup.position.set(bx, 0.72, 0);
+            dunnageGroup.add(bagGroup);
+        }
+    }
+
+    function buildCoGIndicator(metrics) {
+        disposeGroup(cogGroup);
+        if (!state.showCoG || metrics.occupied.length === 0) return;
+        const { x, y, z } = metrics.cog;
+        const col = metrics.stability.includes('İdeal') ? 0x10b981 : 0xf59e0b;
+
+        const sphere = new THREE.Mesh(
+            new THREE.SphereGeometry(0.15, 24, 24),
+            new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.85, roughness: 0.2 })
+        );
+        sphere.position.set(x, y, z); cogGroup.add(sphere);
+
+        const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(0.26, 0.016, 12, 32),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.75 })
+        );
+        ring.position.set(x, y, z); ring.rotation.x = Math.PI / 2; cogGroup.add(ring);
+
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 0.02, z), new THREE.Vector3(x, y, z)]);
+        cogGroup.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.65 })));
+    }
+
+    // ==========================================
+    // 7. PALLET & BOX FACTORIES
+    // ==========================================
+    function getBoxY(boxIndex) { return (FIXED.PALLET_H + boxIndex * FIXED.BOX_H + FIXED.BOX_H / 2) / 100; }
+
+    function createPalletBaseMesh() {
+        const g = new THREE.Group();
+        const l = FIXED.PALLET_L / 100, w = FIXED.PALLET_W / 100, woodH = FIXED.PALLET_H / 100;
+        const woodMat = new THREE.MeshStandardMaterial({ map: texWood, roughness: 0.85 });
+        const topDeck = new THREE.Mesh(new THREE.BoxGeometry(l, 0.03, w), woodMat);
+        topDeck.position.y = woodH - 0.015; topDeck.castShadow = true; topDeck.receiveShadow = true; g.add(topDeck);
+        const botDeck = new THREE.Mesh(new THREE.BoxGeometry(l, 0.025, w), woodMat);
+        botDeck.position.y = 0.0125; g.add(botDeck);
+        const blockH = woodH - 0.055;
+        [-l/2 + 0.07, 0, l/2 - 0.07].forEach(bx => {
+            [-w/2 + 0.07, 0, w/2 - 0.07].forEach(bz => {
+                const blk = new THREE.Mesh(new THREE.BoxGeometry(0.11, blockH, 0.11), woodMat);
+                blk.position.set(bx, 0.025 + blockH / 2, bz); g.add(blk);
+            });
+        });
+        return g;
+    }
+
+    function createBoxMesh(slotIdx) {
+        const l = FIXED.BOX_L / 100, w = FIXED.BOX_W / 100, h = FIXED.BOX_H / 100;
+        const geo = new THREE.BoxGeometry(l - 0.014, h - 0.008, w - 0.014);
+        const topMat = new THREE.MeshStandardMaterial({ color: 0xb28656, roughness: 0.85 });
+        const longMat = new THREE.MeshStandardMaterial({ map: texCartonLong, roughness: 0.8 });
+        const shortMat = new THREE.MeshStandardMaterial({ map: texCartonShort, roughness: 0.8 });
+        const mesh = new THREE.Mesh(geo, [shortMat, shortMat, topMat, topMat, longMat, longMat]);
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        mesh.userData.slotIdx = slotIdx;
+        return mesh;
+    }
+
+    function createStrapsGroup(boxCount) {
+        const g = new THREE.Group();
+        if (boxCount <= 0) return g;
+        const l = FIXED.PALLET_L / 100, w = FIXED.PALLET_W / 100;
+        const totalH = (FIXED.PALLET_H + boxCount * FIXED.BOX_H) / 100;
+        const strapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.15 });
+        [-l * 0.28, l * 0.28].forEach(sp => {
+            const strap = new THREE.Mesh(new THREE.BoxGeometry(0.018, totalH + 0.008, w + 0.008), strapMat);
+            strap.position.set(sp, totalH / 2, 0); g.add(strap);
+        });
+        return g;
+    }
+
+    function createPalletRecord(slotIdx, boxCount, x, z) {
+        const group = new THREE.Group();
+        group.position.set(x, 0, z);
+        group.add(createPalletBaseMesh());
+
+        const boxes = [];
+        for (let b = 0; b < boxCount; b++) {
+            const bx = createBoxMesh(slotIdx);
+            bx.position.y = getBoxY(b);
+            group.add(bx);
+            boxes.push(bx);
+        }
+        const strapGroup = createStrapsGroup(boxCount);
+        group.add(strapGroup);
+
+        const hFull = (FIXED.PALLET_H + Math.max(1, boxCount) * FIXED.BOX_H) / 100 + 0.04;
+        const highlightFrame = new THREE.LineSegments(
+            new THREE.EdgesGeometry(new THREE.BoxGeometry(FIXED.PALLET_L / 100 + 0.07, hFull, FIXED.PALLET_W / 100 + 0.07)),
+            new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0 })
+        );
+        highlightFrame.position.y = hFull / 2;
+        group.add(highlightFrame);
+
+        cargoGroup.add(group);
+        return { slotIdx, x, z, group, boxes, strapGroup, highlightFrame };
+    }
+
+    function rebuildPalletBoxes(rec, newBoxCount) {
+        rec.boxes.forEach(b => rec.group.remove(b));
+        rec.boxes = [];
+        if (rec.strapGroup) rec.group.remove(rec.strapGroup);
+        for (let b = 0; b < newBoxCount; b++) {
+            const bx = createBoxMesh(rec.slotIdx);
+            bx.position.y = getBoxY(b);
+            rec.group.add(bx);
+            rec.boxes.push(bx);
+        }
+        rec.strapGroup = createStrapsGroup(newBoxCount);
+        rec.group.add(rec.strapGroup);
+    }
+
+    function syncSceneImmediate() {
+        fxTweens = [];
+        disposeGroup(fxGroup);
+        fxRings = []; fxParticles = [];
+        clearPayloadSlot();
+        disposeGroup(cargoGroup);
+
+        const slots = getSlotsForContainer(state.containerKey);
+        liveSlots = slots.map((s, idx) => {
+            const cnt = state.slotContents[idx] || 0;
+            return cnt > 0 ? createPalletRecord(idx, cnt, s.x, s.z) : null;
+        });
+        parkForkliftImmediate();
+    }
+
+    // ==========================================
+    // 8. EFFECTS & HOLO-LIFT HELPERS
+    // ==========================================
+    function spawnSoftRing(x, y, z, colorHex = 0x38bdf8, maxScale = 1.5) {
+        const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.45, 0.52, 36),
+            new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+        );
+        ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + 0.015, z); ring.scale.set(0.5, 0.5, 1);
+        fxGroup.add(ring);
+        fxRings.push({ mesh: ring, age: 0, duration: 0.72, maxScale });
+    }
+
+    function spawnMicroSparks(x, y, z, colorHex = 0x38bdf8, count = 12) {
+        const geo = new THREE.BoxGeometry(0.032, 0.032, 0.032);
+        for (let i = 0; i < count; i++) {
+            const p = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.8, depthWrite: false }));
+            const side = Math.random() > 0.5 ? 1 : -1;
+            p.position.set(x + (Math.random() - 0.5) * 2.2, y + 0.02, z + side * (0.42 + Math.random() * 0.08));
+            fxGroup.add(p);
+            fxParticles.push({
+                mesh: p, vx: (Math.random() - 0.5) * 0.22, vy: 0.22 + Math.random() * 0.3,
+                vz: side * (0.14 + Math.random() * 0.16), age: 0, duration: 0.85 + Math.random() * 0.4
+            });
+        }
+    }
+
+    function createTractorBeam(x, z, height, colorHex = 0x22d3ee) {
+        const g = new THREE.Group();
+        const cyl = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.42, 0.56, height, 24, 1, true),
+            new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.15, side: THREE.DoubleSide, depthWrite: false })
+        );
+        cyl.position.y = height / 2; g.add(cyl);
+        const scanRing = new THREE.Mesh(
+            new THREE.TorusGeometry(0.55, 0.02, 10, 32),
+            new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.92 })
+        );
+        scanRing.rotation.x = Math.PI / 2; g.add(scanRing);
+        g.position.set(x, 0.02, z); g.userData.scanRing = scanRing;
+        fxGroup.add(g);
+        return g;
+    }
+
+    // ==========================================
+    // 9. COLLISION-FREE FORKLIFT & HOLO-LIFT CHOREOGRAPHY
+    // ==========================================
+    let activeJobId = 0;
+
+    function setStatus(text, isBusy = false) {
+        state.isBusy = isBusy;
+        document.getElementById('statusText').textContent = text;
+        document.getElementById('statusDot').className = isBusy
+            ? 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0'
+            : 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
+        forklift.active = isBusy && state.forkliftEnabled;
+    }
+
+    function runSmoothTween(jobId, durationSec, easeFn, onUpdate) {
+        return new Promise(resolve => {
+            if (jobId !== activeJobId) return resolve(false);
+            fxTweens.push({
+                age: 0, duration: Math.max(0.05, durationSec), delay: 0,
+                onUpdate(t) { if (jobId === activeJobId) onUpdate(easeFn(t), t); },
+                onComplete() {
+                    if (jobId !== activeJobId) return resolve(false);
+                    onUpdate(1, 1); resolve(true);
+                }
+            });
+        });
+    }
+
+    function clearPayloadSlot() {
+        while (forklift.payloadSlot.children.length > 0) forklift.payloadSlot.remove(forklift.payloadSlot.children[0]);
+    }
+
+    async function ensureAccessOpen(jobId) {
+        if (state.doorsOpen && doorOpenFrac >= 0.98 && (state.accessMode !== 'tenteli' || curtainOpenFrac >= 0.98)) return true;
+        state.doorsOpen = true;
+        document.getElementById('toggleDoors').checked = true;
+        const d0 = doorOpenFrac, c0 = curtainOpenFrac;
+        return runSmoothTween(jobId, 0.5, easeInOutCubic, e => {
+            doorOpenFrac = d0 + (1 - d0) * e;
+            updateDoorAngles(doorOpenFrac);
+            if (state.accessMode === 'tenteli') {
+                curtainOpenFrac = c0 + (1 - c0) * e;
+                updateCurtainScale(curtainOpenFrac);
+            }
+        });
+    }
+
+    async function moveForklift(jobId, tx, tz, tRotY, dur) {
+        const sx = forklift.root.position.x, sz = forklift.root.position.z, sr = forklift.root.rotation.y;
+        return runSmoothTween(jobId, dur, easeInOutCubic, e => {
+            forklift.root.position.x = sx + (tx - sx) * e;
+            forklift.root.position.z = sz + (tz - sz) * e;
+            forklift.root.rotation.y = sr + (tRotY - sr) * e;
+        });
+    }
+
+    async function liftForks(jobId, targetY, dur) {
+        const sy = forklift.forkY;
+        if (Math.abs(targetY - sy) > 0.04) AudioFX.playHydraulic(dur / state.speedMult, targetY > sy ? 90 : 125, targetY > sy ? 135 : 85);
+        return runSmoothTween(jobId, dur, easeInOutSine, e => setForkliftHeight(sy + (targetY - sy) * e));
+    }
+
+    // Check which slots in the SAME lane are blocking `targetSlot` (closer to rear door: row > target.row)
+    function getBlockingSlots(targetSlotIdx) {
+        const slots = getSlotsForContainer(state.containerKey);
+        const target = slots[targetSlotIdx];
+        const blockers = [];
+        for (let r = CONTAINERS[state.containerKey].nx - 1; r > target.row; r--) {
+            const bIdx = r * 2 + target.col;
+            if (liveSlots[bIdx] && liveSlots[bIdx].boxes.length > 0) {
+                blockers.push(slots[bIdx]);
+            }
+        }
+        return blockers; // Ordered front-most to deepest
+    }
+
+    // Execute a single slot update (add/remove/place) with STRICT collision-free forklift or Holo-Lift
+    async function executeSlotOperation(jobId, targetSlotIdx, newBoxCount) {
+        const slots = getSlotsForContainer(state.containerKey);
+        const target = slots[targetSlotIdx];
+        const oldRec = liveSlots[targetSlotIdx];
+        const oldCount = oldRec ? oldRec.boxes.length : 0;
+        if (oldCount === newBoxCount) return true;
+
+        if (!state.forkliftEnabled) {
+            // HOLO-LIFT MAGNETIC LASER ENGINE (Zero bounce)
+            const H = CONTAINERS[state.containerKey].H / 100;
+            const beam = createTractorBeam(target.x, target.z, H, newBoxCount > oldCount ? 0x22d3ee : 0xf97316);
+            AudioFX.playHoloBeam(0.6 / state.speedMult, 280, 540);
+            setStatus(`Holo-Lift: #${targetSlotIdx + 1} ${target.label} (${newBoxCount} ürün)`, true);
+
+            if (oldRec) { cargoGroup.remove(oldRec.group); liveSlots[targetSlotIdx] = null; }
+            if (newBoxCount > 0) {
+                const rec = createPalletRecord(targetSlotIdx, newBoxCount, target.x, target.z);
+                liveSlots[targetSlotIdx] = rec;
+                const dropY = 0.85;
+                rec.group.position.y = dropY;
+                if (!(await runSmoothTween(jobId, 0.65, easeInOutCubic, e => {
+                    rec.group.position.y = dropY * (1 - e);
+                    beam.userData.scanRing.position.y = 0.08 + ((FIXED.PALLET_H + newBoxCount * FIXED.BOX_H) / 100) * e;
+                }))) return false;
+                AudioFX.playSoftSeat();
+                spawnSoftRing(target.x, 0.02, target.z, 0x22d3ee, 1.5);
+            } else {
+                await runSmoothTween(jobId, 0.45, easeInOutSine, e => { beam.userData.scanRing.position.y = 1.6 * (1 - e); });
+                spawnSoftRing(target.x, 0.02, target.z, 0xf97316, 1.4);
+            }
+            fxGroup.remove(beam);
+            return true;
+        }
+
+        // FORKLIFT ENGINE (Collision-Free!)
+        if (!(await ensureAccessOpen(jobId))) return false;
+        const blockers = getBlockingSlots(targetSlotIdx);
+        const parkX = getForkliftParkX();
+        const cont = CONTAINERS[state.containerKey];
+        const W = cont.W / 100;
+
+        // ---- CASE B: FRONT BLOCKED + TENTELİ (YANDAN ERİŞİM) ----
+        if (blockers.length > 0 && state.accessMode === 'tenteli') {
+            setStatus(`🎪 Ön Sıra Dolu — Tenteli Yandan Erişim (#${targetSlotIdx + 1} ${target.label})`, true);
+            const zOutside = target.col === 0 ? (-W / 2 - 2.65) : (W / 2 + 2.65);
+            const rotFaceIn = target.col === 0 ? Math.PI / 2 : -Math.PI / 2;
+            const zApproach = target.col === 0 ? (target.z - 1.25) : (target.z + 1.25);
+
+            // Prepare carried visual if adding
+            clearPayloadSlot();
+            if (newBoxCount > oldCount) {
+                const tempBox = createBoxMesh(targetSlotIdx);
+                tempBox.rotation.y = Math.PI / 2; // side-carried orientation
+                tempBox.position.y = FIXED.BOX_H / 200;
+                forklift.payloadSlot.add(tempBox);
+            }
+
+            // 1. Drive outside along the side to target.x
+            if (!(await moveForklift(jobId, parkX, zOutside, 0, 0.48))) return false;
+            if (!(await moveForklift(jobId, target.x, zOutside, 0, 0.68))) return false;
+            // 2. Rotate 90° to face open side of trailer
+            if (!(await moveForklift(jobId, target.x, zOutside, rotFaceIn, 0.45))) return false;
+            const seatY = oldCount === 0 ? 0.04 : (FIXED.PALLET_H + Math.min(oldCount, newBoxCount) * FIXED.BOX_H) / 100;
+            if (!(await liftForks(jobId, seatY + 0.14, 0.38))) return false;
+            // 3. Glide sideways into open bay
+            if (!(await moveForklift(jobId, target.x, zApproach, rotFaceIn, 0.65))) return false;
+            if (!(await liftForks(jobId, seatY, 0.48))) return false;
+
+            // Update pallet state
+            clearPayloadSlot();
+            if (oldRec) { cargoGroup.remove(oldRec.group); liveSlots[targetSlotIdx] = null; }
+            if (newBoxCount > 0) {
+                liveSlots[targetSlotIdx] = createPalletRecord(targetSlotIdx, newBoxCount, target.x, target.z);
+            }
+            AudioFX.playSoftSeat();
+            spawnSoftRing(target.x, seatY, target.z, 0x10b981, 1.5);
+            spawnMicroSparks(target.x, seatY, target.z, 0xfde68a, 12);
+
+            // 4. Back out sideways, rotate back, return to park
+            if (!(await moveForklift(jobId, target.x, zOutside, rotFaceIn, 0.58))) return false;
+            if (!(await liftForks(jobId, 0.04, 0.3))) return false;
+            if (!(await moveForklift(jobId, target.x, zOutside, 0, 0.42))) return false;
+            if (!(await moveForklift(jobId, parkX, 0, 0, 0.65))) return false;
+            return true;
+        }
+
+        // ---- CASE C: FRONT BLOCKED + KAPALI KONTEYNER (3-PHASE UNLOAD -> OPERATE -> RELOAD) ----
+        const staged = [];
+        if (blockers.length > 0 && state.accessMode === 'closed') {
+            // PHASE 1: Move blockers to Temporary Staging Bay
+            for (let i = 0; i < blockers.length; i++) {
+                const blk = blockers[i];
+                const bRec = liveSlots[blk.slotIdx];
+                const stagePos = getStagingSlotPos(i);
+                setStatus(`🚧 Ön Palet (#${blk.slotIdx + 1} ${blk.label}) Geçici Alana Alınıyor...`, true);
+
+                if (!(await moveForklift(jobId, parkX, blk.z, 0, 0.36))) return false;
+                if (!(await liftForks(jobId, 0.04, 0.25))) return false;
+                if (!(await moveForklift(jobId, blk.x + 1.25, blk.z, 0, 0.68))) return false;
+
+                // Pick up entire blocker pallet
+                const boxCnt = bRec.boxes.length;
+                cargoGroup.remove(bRec.group);
+                liveSlots[blk.slotIdx] = null;
+                clearPayloadSlot();
+                const carried = createPalletRecord(blk.slotIdx, boxCnt, 0, 0);
+                cargoGroup.remove(carried.group);
+                forklift.payloadSlot.add(carried.group);
+
+                if (!(await liftForks(jobId, 0.16, 0.35))) return false;
+                if (!(await moveForklift(jobId, stagePos.x + 1.25, blk.z, 0, 0.72))) return false;
+                if (!(await moveForklift(jobId, stagePos.x + 1.25, stagePos.z, 0, 0.35))) return false;
+                if (!(await liftForks(jobId, 0.04, 0.42))) return false;
+
+                clearPayloadSlot();
+                const stagedRec = createPalletRecord(blk.slotIdx, boxCnt, stagePos.x, stagePos.z);
+                AudioFX.playSoftSeat();
+                spawnSoftRing(stagePos.x, 0.02, stagePos.z, 0xf59e0b, 1.35);
+                staged.push({ blk, boxCnt, stagePos, stagedRec });
+
+                if (!(await moveForklift(jobId, parkX, stagePos.z, 0, 0.45))) return false;
+            }
+        }
+
+        // ---- PHASE 2 (OR CASE A: PATH CLEAR): OPERATE ON TARGET SLOT ----
+        setStatus(`📦 Hedef Palet (#${targetSlotIdx + 1} ${target.label}) ${newBoxCount > oldCount ? 'Yükleniyor' : 'Güncelleniyor'}...`, true);
+        clearPayloadSlot();
+        if (newBoxCount > 0) {
+            const carried = createPalletRecord(targetSlotIdx, newBoxCount, 0, 0);
+            cargoGroup.remove(carried.group);
+            forklift.payloadSlot.add(carried.group);
+        }
+        if (!(await moveForklift(jobId, parkX, target.z, 0, 0.35))) return false;
+        if (!(await liftForks(jobId, 0.16, 0.32))) return false;
+        if (!(await moveForklift(jobId, target.x + 1.25, target.z, 0, 0.75))) return false;
+        if (!(await liftForks(jobId, 0.04, 0.48))) return false;
+
+        clearPayloadSlot();
+        if (oldRec) { cargoGroup.remove(oldRec.group); liveSlots[targetSlotIdx] = null; }
+        if (newBoxCount > 0) {
+            liveSlots[targetSlotIdx] = createPalletRecord(targetSlotIdx, newBoxCount, target.x, target.z);
+        }
+        AudioFX.playSoftSeat();
+        spawnSoftRing(target.x, 0.02, target.z, 0x10b981, 1.5);
+        spawnMicroSparks(target.x, 0.02, target.z, 0xfde68a, 12);
+
+        if (!(await moveForklift(jobId, parkX, target.z, 0, 0.58))) return false;
+
+        // ---- PHASE 3: RELOAD STAGED BLOCKERS (DEEPEST FIRST) ----
+        for (let i = staged.length - 1; i >= 0; i--) {
+            const { blk, boxCnt, stagePos, stagedRec } = staged[i];
+            setStatus(`🔄 Ön Palet (#${blk.slotIdx + 1} ${blk.label}) Yerine Geri Yerleştiriliyor...`, true);
+
+            if (!(await moveForklift(jobId, parkX, stagePos.z, 0, 0.34))) return false;
+            if (!(await moveForklift(jobId, stagePos.x + 1.25, stagePos.z, 0, 0.48))) return false;
+
+            cargoGroup.remove(stagedRec.group);
+            clearPayloadSlot();
+            const carried = createPalletRecord(blk.slotIdx, boxCnt, 0, 0);
+            cargoGroup.remove(carried.group);
+            forklift.payloadSlot.add(carried.group);
+
+            if (!(await liftForks(jobId, 0.16, 0.35))) return false;
+            if (!(await moveForklift(jobId, stagePos.x + 1.25, blk.z, 0, 0.32))) return false;
+            if (!(await moveForklift(jobId, blk.x + 1.25, blk.z, 0, 0.72))) return false;
+            if (!(await liftForks(jobId, 0.04, 0.45))) return false;
+
+            clearPayloadSlot();
+            liveSlots[blk.slotIdx] = createPalletRecord(blk.slotIdx, boxCnt, blk.x, blk.z);
+            AudioFX.playSoftSeat();
+            spawnSoftRing(blk.x, 0.02, blk.z, 0x38bdf8, 1.4);
+
+            if (!(await moveForklift(jobId, parkX, blk.z, 0, 0.55))) return false;
+        }
+
+        if (!(await moveForklift(jobId, parkX, 0, 0, 0.35))) return false;
+        return true;
+    }
+
+    async function runFullOptimizeSequence(jobId) {
+        fxTweens = [];
+        disposeGroup(fxGroup);
+        fxRings = []; fxParticles = [];
+        clearPayloadSlot();
+        disposeGroup(cargoGroup);
+        const cont = CONTAINERS[state.containerKey];
+        liveSlots = new Array(cont.maxPallets).fill(null);
+
+        const nonEmpty = [];
+        state.slotContents.forEach((cnt, idx) => { if (cnt > 0) nonEmpty.push({ idx, cnt }); });
+        if (nonEmpty.length === 0) {
+            parkForkliftImmediate();
+            setStatus('Konteyner temizlendi (0 Ürün)', false);
+            return;
+        }
+
+        // Back-to-Front, Right-to-Left order (0, 1, 2, 3...) guarantees zero blockers during initial full load!
+        for (const item of nonEmpty) {
+            if (!(await executeSlotOperation(jobId, item.idx, item.cnt))) return;
+        }
+        if (jobId !== activeJobId) return;
+        AudioFX.playComplete();
+        setStatus('Optimizasyon Tamamlandı • Arkadan Öne Sağ→Sol', false);
+        const m = computeMetrics();
+        showToast('✨', `${m.occupied.length} Palet • ${m.insideBoxes} Ekipman • %${m.volUtil.toFixed(1)} Hacim`);
+    }
+
+    // ==========================================
+    // 10. MANUAL DRAG & DROP (3D + 2D)
+    // ==========================================
+    function show3DDragPads(sourceIdx) {
+        disposeGroup(dragPadsGroup);
+        drag3D.padMeshes = [];
+        const slots = getSlotsForContainer(state.containerKey);
+        slots.forEach((s, idx) => {
+            if (idx === sourceIdx) return;
+            const isOcc = (state.slotContents[idx] || 0) > 0;
+            const col = isOcc ? 0xa855f7 : 0x10b981;
+            const pad = new THREE.Mesh(
+                new THREE.PlaneGeometry(FIXED.PALLET_L / 100, FIXED.PALLET_W / 100),
+                new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+            );
+            pad.rotation.x = -Math.PI / 2;
+            pad.position.set(s.x, 0.025, s.z);
+            pad.userData = { slotIdx: idx, isOcc, label: s.label };
+            dragPadsGroup.add(pad);
+            drag3D.padMeshes.push(pad);
+        });
+    }
+
+    function executeManualSwap(fromIdx, toIdx) {
+        if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+        const fromCnt = state.slotContents[fromIdx] || 0;
+        const toCnt = state.slotContents[toIdx] || 0;
+        if (fromCnt === 0) return;
+
+        // Swap in state
+        state.slotContents[fromIdx] = toCnt;
+        state.slotContents[toIdx] = fromCnt;
+        state.isManualLayout = true;
+
+        // Smooth 3D arc-swap animation
+        const slots = getSlotsForContainer(state.containerKey);
+        const recFrom = liveSlots[fromIdx];
+        const recTo = liveSlots[toIdx];
+        liveSlots[fromIdx] = recTo;
+        liveSlots[toIdx] = recFrom;
+        if (recFrom) { recFrom.slotIdx = toIdx; recFrom.boxes.forEach(b => b.userData.slotIdx = toIdx); }
+        if (recTo)   { recTo.slotIdx = fromIdx; recTo.boxes.forEach(b => b.userData.slotIdx = fromIdx); }
+
+        const sTo = slots[toIdx], sFrom = slots[fromIdx];
+        if (recFrom) {
+            const sx = recFrom.group.position.x, sy = recFrom.group.position.y, sz = recFrom.group.position.z;
+            fxTweens.push({
+                age: 0, duration: 0.45, delay: 0,
+                onUpdate(t) {
+                    const e = easeInOutCubic(t);
+                    recFrom.group.position.set(sx + (sTo.x - sx) * e, sy * (1 - e) + Math.sin(t * Math.PI) * 0.25, sz + (sTo.z - sz) * e);
+                },
+                onComplete() {
+                    recFrom.group.position.set(sTo.x, 0, sTo.z);
+                    recFrom.x = sTo.x; recFrom.z = sTo.z;
+                    spawnSoftRing(sTo.x, 0.02, sTo.z, 0x10b981, 1.45);
+                    AudioFX.playSoftSeat();
+                }
+            });
+        }
+        if (recTo) {
+            const sx = recTo.group.position.x, sz = recTo.group.position.z;
+            fxTweens.push({
+                age: 0, duration: 0.45, delay: 0,
+                onUpdate(t) {
+                    const e = easeInOutCubic(t);
+                    recTo.group.position.set(sx + (sFrom.x - sx) * e, Math.sin(t * Math.PI) * 0.45, sz + (sFrom.z - sz) * e);
+                },
+                onComplete() {
+                    recTo.group.position.set(sFrom.x, 0, sFrom.z);
+                    recTo.x = sFrom.x; recTo.z = sFrom.z;
+                    spawnSoftRing(sFrom.x, 0.02, sFrom.z, 0xa855f7, 1.45);
+                }
+            });
+        }
+
+        refreshAllUI();
+        showToast('✋', toCnt > 0 ? `#${fromIdx + 1} ↔ #${toIdx + 1} Yer Değiştirildi` : `Palet #${toIdx + 1} (${sTo.label}) konumuna taşındı`);
+    }
+
+    // ==========================================
+    // 11. RIGHT TELEMETRY DASHBOARD & 2D DRAG-DROP MAP
+    // ==========================================
+    function render2DMap(metrics) {
+        const grid = document.getElementById('map2DGrid');
+        grid.innerHTML = '';
+        const cont = metrics.cont;
+
+        // Render rows top (ARKA = row 0) to bottom (KAPI = row nx-1)
+        // Left column = SOL (col 1), Right column = SAĞ (col 0)
+        for (let r = 0; r < cont.nx; r++) {
+            [1, 0].forEach(col => {
+                const slotIdx = r * 2 + col;
+                const slot = metrics.slots[slotIdx];
+                const cnt = state.slotContents[slotIdx] || 0;
+                const isSel = state.selectedSlotIdx === slotIdx;
+
+                const tile = document.createElement('div');
+                tile.className = `map-slot-tile rounded-xl p-2 border text-center cursor-pointer select-none ${
+                    cnt > 0
+                        ? (isSel ? 'bg-sky-500/30 border-amber-300 shadow-lg' : (col === 0 ? 'bg-emerald-500/20 border-emerald-400/45' : 'bg-sky-500/20 border-sky-400/45'))
+                        : 'bg-slate-900/50 border-white/10 border-dashed text-slate-500'
+                }`;
+                tile.draggable = cnt > 0;
+                tile.dataset.slotIdx = slotIdx;
+
+                tile.innerHTML = `
+                    <div class="text-[8.5px] font-bold ${cnt > 0 ? 'text-slate-300' : 'text-slate-500'}">#${slotIdx + 1} ${slot.label}</div>
+                    <div class="text-xs font-black mt-0.5 ${cnt > 0 ? 'text-white' : 'text-slate-600'}">${cnt > 0 ? `${cnt} Ekipman` : 'Boş'}</div>
+                `;
+
+                tile.addEventListener('click', () => selectSlotFromUI(slotIdx));
+                tile.addEventListener('dragstart', e => {
+                    if (cnt === 0 || state.isBusy) { e.preventDefault(); return; }
+                    e.dataTransfer.setData('text/plain', String(slotIdx));
+                });
+                tile.addEventListener('dragover', e => { e.preventDefault(); tile.classList.add('drag-over'); });
+                tile.addEventListener('dragleave', () => tile.classList.remove('drag-over'));
+                tile.addEventListener('drop', e => {
+                    e.preventDefault();
+                    tile.classList.remove('drag-over');
+                    const fromIdx = Number(e.dataTransfer.getData('text/plain'));
+                    if (!isNaN(fromIdx)) executeManualSwap(fromIdx, slotIdx);
+                });
+
+                grid.appendChild(tile);
+            });
+        }
+
+        // Update Live CoG Dot on 2D Map
+        const cogDot = document.getElementById('map2DCogDot');
+        if (metrics.occupied.length > 0) {
+            const pctY = Math.max(8, Math.min(92, ((metrics.cog.x * 100 + cont.L / 2) / cont.L) * 100));
+            const pctX = Math.max(8, Math.min(92, (1 - (metrics.cog.z * 100 + cont.W / 2) / cont.W) * 100));
+            cogDot.style.left = pctX + '%';
+            cogDot.style.top = pctY + '%';
+            cogDot.classList.remove('hidden');
+        } else {
+            cogDot.classList.add('hidden');
+        }
+    }
+
+    function refreshAllUI() {
+        const m = computeMetrics();
+        buildDunnage(m);
+        buildCoGIndicator(m);
+        buildDimensionOverlays(m);
+
+        // Manual badge visibility
+        document.getElementById('manualBadgePill').classList.toggle('hidden', !state.isManualLayout);
+        document.getElementById('manualBadgePill').classList.toggle('flex', state.isManualLayout);
+        document.getElementById('btnResetManualSide').classList.toggle('hidden', !state.isManualLayout);
+
+        // Left UI
+        document.getElementById('qtyInput').value = state.qty;
+        document.getElementById('fillMaxLabel').textContent = `Tam Doldur (${m.maxEquip})`;
+        document.querySelectorAll('.preset-chip').forEach(btn => {
+            const act = Number(btn.dataset.qty) === state.qty;
+            btn.className = act
+                ? 'preset-chip py-1 rounded-lg bg-sky-500/25 border border-sky-400 text-[10.5px] font-bold text-white transition'
+                : 'preset-chip py-1 rounded-lg bg-slate-950/70 hover:bg-sky-500/20 border border-white/10 text-[10.5px] font-bold text-slate-300 transition';
+        });
+
+        // Right Card 1: Hero Summary
+        document.getElementById('rtAccessBadge').textContent = state.accessMode === 'tenteli' ? '🎪 Tenteli' : '🔒 Kapalı';
+        document.getElementById('rtGradePill').textContent = m.grade;
+        document.getElementById('rtQty').textContent = m.insideBoxes;
+        document.getElementById('rtPallets').textContent = m.occupied.length;
+        document.getElementById('rtMaxPallets').textContent = `/ ${m.cont.maxPallets} slot`;
+        document.getElementById('rtGrossKg').textContent = m.totalGrossKg.toLocaleString('tr-TR') + ' kg';
+        document.getElementById('rtNetKg').textContent = m.totalNetKg.toLocaleString('tr-TR');
+        document.getElementById('rtTareKg').textContent = m.totalTareKg.toLocaleString('tr-TR');
+        document.getElementById('rtRemCap').textContent = `+${m.remCap} ekipman`;
+        document.getElementById('rtGrossVol').textContent = `${m.totalGrossVol.toFixed(2)} m³ dolu`;
+
+        // Stack distribution bar
+        document.getElementById('rtStackSummary').textContent = m.occupied.length > 0 ? m.occupied.map(p => p.boxCount).join(' + ') : 'Boş';
+        const distBar = document.getElementById('stackDistBar');
+        distBar.innerHTML = '';
+        m.occupied.forEach(p => {
+            const seg = document.createElement('div');
+            seg.className = `h-full rounded-full ${p.lane === 'right' ? 'bg-emerald-400' : 'bg-sky-400'}`;
+            seg.style.flex = String(p.boxCount);
+            seg.title = `#${p.slotIdx + 1} ${p.label}: ${p.boxCount} ekipman`;
+            distBar.appendChild(seg);
+        });
+
+        // Right Card 2: Circular Rings + CoG + 2D Map
+        const C = 113.1;
+        document.getElementById('ringVol').style.strokeDashoffset = C * (1 - Math.min(1, m.volUtil / 100));
+        document.getElementById('ringVolText').textContent = m.volUtil.toFixed(1) + '%';
+        document.getElementById('ringFloor').style.strokeDashoffset = C * (1 - Math.min(1, m.floorUtil / 100));
+        document.getElementById('ringFloorText').textContent = m.floorUtil.toFixed(1) + '%';
+        document.getElementById('ringPayload').style.strokeDashoffset = C * (1 - Math.min(1, m.payloadPct / 100));
+        document.getElementById('ringPayloadText').textContent = m.payloadPct.toFixed(1) + '%';
+
+        document.getElementById('rtStabilityBadge').textContent = m.stability;
+        document.getElementById('cogCoordsText').textContent = `X:${m.cog.xCm}cm • Z:${m.cog.zCm}cm`;
+        const xPct = Math.max(6, Math.min(94, 50 + (m.cog.xCm / (m.cont.L / 2)) * 45));
+        const zPct = Math.max(6, Math.min(94, 50 - (m.cog.zCm / (m.cont.W / 2)) * 45));
+        document.getElementById('cogXDot').style.left = xPct + '%';
+        document.getElementById('cogZDot').style.left = zPct + '%';
+        document.getElementById('cogXLabel').textContent = Math.abs(m.cog.xCm) < 25 ? 'Dengeli' : (m.cog.xCm < 0 ? `Arka ${Math.abs(m.cog.xCm)}cm` : `Ön ${m.cog.xCm}cm`);
+        document.getElementById('cogZLabel').textContent = Math.abs(m.cog.zCm) < 18 ? 'Dengeli' : (m.cog.zCm < 0 ? `Sağ ${Math.abs(m.cog.zCm)}cm` : `Sol ${m.cog.zCm}cm`);
+
+        render2DMap(m);
+
+        // Right Card 3: Pallet Inventory
+        const list = document.getElementById('palletList');
+        list.innerHTML = '';
+        if (m.occupied.length === 0) {
+            list.innerHTML = '<div class="text-[10.5px] text-slate-500 text-center py-3">Henüz palet yüklenmedi.</div>';
+        } else {
+            m.occupied.forEach(p => {
+                const isSel = state.selectedSlotIdx === p.slotIdx;
+                let mini = '<div class="flex flex-col-reverse gap-[2px] w-6 shrink-0">';
+                mini += '<div class="w-full h-[3px] bg-amber-600 rounded-[1px]"></div>';
+                for (let b = 0; b < p.boxCount; b++) mini += '<div class="w-full h-[4.5px] bg-[#c69b6c] rounded-[1px]"></div>';
+                mini += '</div>';
+
+                const btn = document.createElement('button');
+                btn.className = `w-full text-left p-2 rounded-xl border transition flex items-center gap-2.5 ${
+                    isSel ? 'bg-sky-500/20 border-sky-400 text-white' : 'bg-slate-950/65 border-white/10 text-slate-200 hover:bg-slate-800/70'
+                }`;
+                btn.innerHTML = `
+                    <span class="text-slate-500 text-xs">⋮⋮</span>
+                    ${mini}
+                    <div class="flex-1 min-w-0">
+                        <div class="flex justify-between items-center">
+                            <span class="font-bold text-[11px]">#${p.slotIdx + 1} ${p.label}</span>
+                            <span class="text-[9.5px] font-extrabold text-sky-300">${p.boxCount}x (${p.totalH}cm)</span>
+                        </div>
+                        <div class="text-[9.5px] text-slate-400 flex justify-between mt-0.5">
+                            <span>${p.grossVol.toFixed(2)} m³</span>
+                            <span class="font-semibold text-slate-200">${p.grossKg} kg</span>
+                        </div>
+                    </div>
+                `;
+                btn.onclick = () => selectSlotFromUI(p.slotIdx);
+                list.appendChild(btn);
+            });
+        }
+
+        // Right Card 4: Smart Advisory
+        document.getElementById('rtEngineBadge').textContent = state.forkliftEnabled ? '🚜 Forklift' : '✨ Holo-Lift';
+        const adv = document.getElementById('smartAdvisoryList');
+        adv.innerHTML = '';
+
+        if (state.overflowStacks.length > 0) {
+            const overBoxes = state.overflowStacks.reduce((a, b) => a + b, 0);
+            const d = document.createElement('div');
+            d.className = 'p-2.5 rounded-xl bg-red-950/65 border border-red-500/40 text-red-200 space-y-1.5';
+            d.innerHTML = `<div>⚠ <strong>${state.overflowStacks.length} palet (${overBoxes} ekipman)</strong> ${m.cont.short} kapasitesini aşıyor.</div>`;
+            if (!state.allow200cm) {
+                const b = document.createElement('button');
+                b.className = 'px-2 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold text-[10px] mr-1';
+                b.textContent = '200 cm Modunu Aç (+4 Kapasite)';
+                b.onclick = () => set200cmMode(true);
+                d.appendChild(b);
+            }
+            adv.appendChild(d);
+        }
+
+        if (!state.showDunnage && m.occupied.length > 0) {
+            const d = document.createElement('div');
+            d.className = 'p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 flex items-center justify-between gap-2';
+            d.innerHTML = `<span>Orta kanal sabitleme için Hava Yastığı önerilir.</span>`;
+            const b = document.createElement('button');
+            b.className = 'px-2 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 font-bold text-[9.5px] shrink-0';
+            b.textContent = 'Ekle';
+            b.onclick = () => { state.showDunnage = true; document.getElementById('toggleDunnage').checked = true; refreshAllUI(); };
+            d.appendChild(b);
+            adv.appendChild(d);
+        }
+
+        if (adv.children.length === 0) {
+            adv.innerHTML = `<div class="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-200">✓ Yükleme planı <strong>${m.cont.short}</strong> için arkadan öne, sağdan sola dengeli durumda.</div>`;
+        }
+    }
+
+    function buildDimensionOverlays(metrics) {
+        const hudLayer = document.getElementById('hudLayer');
+        hudLayer.innerHTML = '';
+        hudElements = [];
+        if (!state.showDims) return;
+        metrics.occupied.forEach(p => {
+            const el = document.createElement('div');
+            el.className = 'hud-label hud-pallet';
+            el.textContent = `#${p.slotIdx + 1} ${p.label} (${p.boxCount}x)`;
+            hudLayer.appendChild(el);
+            hudElements.push({ el, pos: new THREE.Vector3(p.x, p.totalH / 100 + 0.24, p.z) });
+        });
+    }
+
+    // ==========================================
+    // 12. STATE ACTIONS & BLOCKER DEMO
+    // ==========================================
+    let toastTimer = null;
+    function showToast(icon, msg) {
+        const el = document.getElementById('toastBanner');
+        document.getElementById('toastIcon').textContent = icon;
+        document.getElementById('toastMsg').textContent = msg;
+        el.classList.remove('toast-hidden'); el.classList.add('toast-visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.classList.remove('toast-visible'); el.classList.add('toast-hidden'); }, 3600);
+    }
+
+    function selectSlotFromUI(slotIdx) {
+        state.orbit360 = false;
+        state.selectedSlotIdx = state.selectedSlotIdx === slotIdx ? -1 : slotIdx;
+        const slots = getSlotsForContainer(state.containerKey);
+        if (state.selectedSlotIdx >= 0 && slots[slotIdx]) {
+            const s = slots[slotIdx];
+            camCtrl.desiredTarget.set(s.x, 0.9, s.z);
+            camCtrl.desiredSpherical.radius = 6.8;
+        } else {
+            camCtrl.desiredTarget.set(0.4, 1.0, 0);
+        }
+        refreshAllUI();
+    }
+
+    function applyQuantityChange(newQty, mode = 'full') {
+        const clamped = Math.max(0, Math.min(40, Math.round(Number(newQty) || 0)));
+        const cont = CONTAINERS[state.containerKey];
+        const stacks = distributeItems(clamped, state.allow200cm);
+
+        activeJobId++;
+        const myJobId = activeJobId;
+
+        const prevContents = [...state.slotContents];
+        if (mode === 'incremental') syncSceneImmediate();
+
+        state.qty = clamped;
+        state.isManualLayout = false;
+        state.selectedSlotIdx = -1;
+        state.slotContents = new Array(cont.maxPallets).fill(0);
+        state.overflowStacks = [];
+        stacks.forEach((cnt, idx) => {
+            if (idx < cont.maxPallets) state.slotContents[idx] = cnt;
+            else state.overflowStacks.push(cnt);
+        });
+
+        refreshAllUI();
+
+        if (mode === 'incremental') {
+            (async () => {
+                for (let i = 0; i < cont.maxPallets; i++) {
+                    if (prevContents[i] !== state.slotContents[i]) {
+                        if (!(await executeSlotOperation(myJobId, i, state.slotContents[i]))) return;
+                    }
+                }
+                if (myJobId === activeJobId) setStatus('Arkadan Öne • Sağ→Sol Yükleme Hazır', false);
+            })();
+        } else {
+            runFullOptimizeSequence(myJobId);
+        }
+    }
+
+    // Dedicated Blocker Choreography Demo!
+    async function runBlockerDemo() {
+        activeJobId++;
+        const myJobId = activeJobId;
+        const cont = CONTAINERS[state.containerKey];
+
+        // Enable 200cm mode & Forklift so user clearly sees the choreography
+        state.allow200cm = true;
+        update200cmToggleUI();
+        state.forkliftEnabled = true;
+        updateForkliftToggleUI();
+
+        // Set up a realistic blocked situation: Back row (0, 1) has [3, 3], Front row (2, 3) has [2, 2]
+        state.slotContents = new Array(cont.maxPallets).fill(0);
+        state.slotContents[0] = 3; // Sağ Arka (target!)
+        state.slotContents[1] = 3; // Sol Arka
+        state.slotContents[2] = 2; // Sağ Ön (BLOCKER!)
+        state.slotContents[3] = 2; // Sol Ön
+        state.qty = 10;
+        state.overflowStacks = [];
+        state.isManualLayout = false;
+
+        syncSceneImmediate();
+        refreshAllUI();
+
+        showToast('⚡', state.accessMode === 'tenteli'
+            ? 'Blokaj Testi: Tenteli Yandan Erişim Başlıyor!'
+            : 'Blokaj Testi: Kapalı Konteyner Çıkar → Yükle → Geri Tak Başlıyor!');
+
+        // Now add 1 more item to Slot 0 (Sağ Arka -> 4) while Slot 2 (Sağ Ön) is blocking it!
+        state.slotContents[0] = 4;
+        state.qty = 11;
+        refreshAllUI();
+
+        await executeSlotOperation(myJobId, 0, 4);
+        if (myJobId === activeJobId) {
+            AudioFX.playComplete();
+            setStatus('Blokaj Senaryosu Başarıyla Tamamlandı ✓', false);
+        }
+    }
+
+    function update200cmToggleUI() {
+        const btn = document.getElementById('toggle200cmBtn');
+        const thumb = document.getElementById('toggle200cmThumb');
+        btn.setAttribute('aria-checked', String(state.allow200cm));
+        btn.className = state.allow200cm
+            ? 'switch-track w-11 h-6 rounded-full bg-emerald-500 p-0.5 shrink-0 cursor-pointer relative border border-emerald-400'
+            : 'switch-track w-11 h-6 rounded-full bg-slate-800 p-0.5 shrink-0 cursor-pointer relative border border-white/15';
+        thumb.style.transform = state.allow200cm ? 'translateX(20px)' : 'translateX(0px)';
+        document.getElementById('stackRulePreview').innerHTML = state.allow200cm
+            ? 'Kural: <strong class="text-emerald-300">4 → 1×4</strong> (215 cm)'
+            : 'Kural: <strong class="text-sky-300">4 → 2+2</strong> (165 cm)';
+    }
+
+    function set200cmMode(enabled) {
+        state.allow200cm = enabled;
+        update200cmToggleUI();
+        applyQuantityChange(state.qty, 'full');
+    }
+
+    function updateForkliftToggleUI() {
+        const btn = document.getElementById('toggleForkliftBtn');
+        const thumb = document.getElementById('toggleForkliftThumb');
+        btn.setAttribute('aria-checked', String(state.forkliftEnabled));
+        btn.className = state.forkliftEnabled
+            ? 'switch-track w-11 h-6 rounded-full bg-amber-500 p-0.5 shrink-0 cursor-pointer relative border border-amber-300'
+            : 'switch-track w-11 h-6 rounded-full bg-cyan-500 p-0.5 shrink-0 cursor-pointer relative border border-cyan-300';
+        thumb.style.transform = state.forkliftEnabled ? 'translateX(20px)' : 'translateX(0px)';
+        document.getElementById('engineModeSub').textContent = state.forkliftEnabled ? 'Açık: Çarpışmasız 3D Forklift' : 'Kapalı: Holo-Lift Manyetik Lazer';
+        document.getElementById('quickEngineLabel').textContent = state.forkliftEnabled ? '🚜 Forklift' : '✨ Holo-Lift';
+    }
+
+    function setForkliftMode(enabled) {
+        state.forkliftEnabled = enabled;
+        updateForkliftToggleUI();
+        parkForkliftImmediate();
+        refreshAllUI();
+        showToast(enabled ? '🚜' : '✨', enabled ? '3D Forklift Motoru Aktif' : 'Holo-Lift Manyetik Lazer Aktif');
+    }
+
+    function setAccessMode(mode) {
+        state.accessMode = mode;
+        document.getElementById('accessClosedBtn').className = mode === 'closed'
+            ? 'py-1.5 px-2 rounded-xl text-[10px] font-bold border transition bg-sky-500/25 border-sky-400 text-white'
+            : 'py-1.5 px-2 rounded-xl text-[10px] font-bold border transition bg-slate-950/70 border-white/10 text-slate-300 hover:bg-slate-800';
+        document.getElementById('accessTenteliBtn').className = mode === 'tenteli'
+            ? 'py-1.5 px-2 rounded-xl text-[10px] font-bold border transition bg-emerald-500/25 border-emerald-400 text-white'
+            : 'py-1.5 px-2 rounded-xl text-[10px] font-bold border transition bg-slate-950/70 border-white/10 text-slate-300 hover:bg-slate-800';
+        buildContainerMesh();
+        refreshAllUI();
+        showToast(mode === 'tenteli' ? '🎪' : '🔒', mode === 'tenteli' ? 'Tenteli Araç (Yandan Açılır) Aktif' : 'Kapalı Konteyner (Arkadan Erişim) Aktif');
+    }
+
+    function selectContainer(key) {
+        state.containerKey = key;
+        if (key === 'tenteli') state.accessMode = 'tenteli';
+        document.querySelectorAll('.cont-btn').forEach(b => {
+            const act = b.dataset.cont === key;
+            const span2 = b.dataset.cont === 'tenteli' ? 'col-span-2 flex items-center justify-between px-2.5' : 'px-2 text-left';
+            b.className = act
+                ? `cont-btn ${span2} py-1.5 rounded-xl text-[10.5px] font-semibold border transition bg-sky-500/20 border-sky-400 text-white`
+                : `cont-btn ${span2} py-1.5 rounded-xl text-[10.5px] font-semibold border transition bg-slate-950/60 border-white/10 text-slate-300 hover:bg-slate-800/80`;
+        });
+        setAccessMode(state.accessMode);
+        setCameraPreset('iso');
+        applyQuantityChange(state.qty, 'full');
+    }
+
+    // ==========================================
+    // 13. POINTER CONTROLS (ORBIT + 3D DRAG-DROP) & ANIMATION LOOP
+    // ==========================================
+    function setupPointerControls(canvas) {
+        canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+        canvas.addEventListener('pointerdown', e => {
+            state.orbit360 = false;
+            state.followForklift = false;
+            const rect = canvas.getBoundingClientRect();
+            pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+            // Check 3D Pallet Drag Start (Left click, Drag Mode ON, Not Busy)
+            if (e.button === 0 && state.dragModeEnabled && !state.isBusy) {
+                raycaster.setFromCamera(pointerNDC, camera);
+                const allBoxes = [];
+                liveSlots.forEach(r => { if (r) r.boxes.forEach(b => allBoxes.push(b)); });
+                const hits = raycaster.intersectObjects(allBoxes, false);
+                if (hits.length > 0 && hits[0].object.userData.slotIdx >= 0) {
+                    const sIdx = hits[0].object.userData.slotIdx;
+                    drag3D.active = true;
+                    drag3D.sourceSlotIdx = sIdx;
+                    drag3D.targetSlotIdx = sIdx;
+                    drag3D.rec = liveSlots[sIdx];
+                    drag3D.rec.group.position.y = 0.28;
+                    show3DDragPads(sIdx);
+                    canvas.setPointerCapture(e.pointerId);
+                    return;
+                }
+            }
+
+            if (e.button === 2) camCtrl.isPanning = true;
+            else camCtrl.isDragging = true;
+            camCtrl.dragMoved = false;
+            camCtrl.prevX = e.clientX; camCtrl.prevY = e.clientY;
+            canvas.setPointerCapture(e.pointerId);
+        });
+
+        canvas.addEventListener('pointermove', e => {
+            const rect = canvas.getBoundingClientRect();
+            pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+            const hoverTip = document.getElementById('hoverTooltip');
+            const dragTip = document.getElementById('dragTooltip');
+            hoverTip.style.left = (e.clientX + 14) + 'px'; hoverTip.style.top = (e.clientY - 12) + 'px';
+            dragTip.style.left = (e.clientX + 16) + 'px'; dragTip.style.top = (e.clientY - 16) + 'px';
+
+            if (drag3D.active && drag3D.rec) {
+                hoverTip.style.opacity = '0';
+                raycaster.setFromCamera(pointerNDC, camera);
+                if (raycaster.ray.intersectPlane(drag3D.plane, drag3D.hitPoint)) {
+                    drag3D.rec.group.position.x = drag3D.hitPoint.x;
+                    drag3D.rec.group.position.z = drag3D.hitPoint.z;
+                }
+                const padHits = raycaster.intersectObjects(drag3D.padMeshes, false);
+                drag3D.padMeshes.forEach(p => { p.material.opacity = 0.26; });
+                if (padHits.length > 0) {
+                    const pad = padHits[0].object;
+                    pad.material.opacity = 0.65;
+                    drag3D.targetSlotIdx = pad.userData.slotIdx;
+                    dragTip.textContent = pad.userData.isOcc ? `📍 ${pad.userData.label} ile Yer Değiştir` : `📍 ${pad.userData.label} Konumuna Taşı`;
+                    dragTip.style.opacity = '1';
+                } else {
+                    drag3D.targetSlotIdx = drag3D.sourceSlotIdx;
+                    dragTip.textContent = 'Slot üzerine bırakın...';
+                    dragTip.style.opacity = '1';
+                }
+                return;
+            }
+
+            if (!camCtrl.isDragging && !camCtrl.isPanning) return;
+            const dx = e.clientX - camCtrl.prevX, dy = e.clientY - camCtrl.prevY;
+            if (Math.abs(dx) + Math.abs(dy) > 3) camCtrl.dragMoved = true;
+            camCtrl.prevX = e.clientX; camCtrl.prevY = e.clientY;
+
+            if (camCtrl.isDragging) {
+                camCtrl.desiredSpherical.theta -= dx * 0.0065;
+                camCtrl.desiredSpherical.phi = Math.max(0.08, Math.min(Math.PI / 2 - 0.04, camCtrl.desiredSpherical.phi - dy * 0.0065));
+            } else if (camCtrl.isPanning) {
+                const panSpeed = camCtrl.desiredSpherical.radius * 0.0012;
+                const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+                const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+                camCtrl.desiredTarget.addScaledVector(right, -dx * panSpeed);
+                camCtrl.desiredTarget.addScaledVector(up, dy * panSpeed);
+            }
+        });
+
+        canvas.addEventListener('pointerup', e => {
+            if (drag3D.active) {
+                document.getElementById('dragTooltip').style.opacity = '0';
+                disposeGroup(dragPadsGroup);
+                const fromIdx = drag3D.sourceSlotIdx, toIdx = drag3D.targetSlotIdx;
+                const rec = drag3D.rec;
+                drag3D.active = false; drag3D.rec = null;
+                if (fromIdx !== toIdx) {
+                    executeManualSwap(fromIdx, toIdx);
+                } else if (rec) {
+                    rec.group.position.set(rec.x, 0, rec.z);
+                }
+                if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+                return;
+            }
+
+            if (!camCtrl.dragMoved && hoveredSlotIdx >= 0) selectSlotFromUI(hoveredSlotIdx);
+            camCtrl.isDragging = false; camCtrl.isPanning = false;
+            if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+        });
+
+        canvas.addEventListener('wheel', e => {
+            e.preventDefault();
+            camCtrl.desiredSpherical.radius = Math.max(3.8, Math.min(34, camCtrl.desiredSpherical.radius * (1 + e.deltaY * 0.001)));
+        }, { passive: false });
+    }
+
+    function setCameraPreset(preset) {
+        state.orbit360 = (preset === 'orbit360');
+        state.followForklift = (preset === 'follow');
+        const isLong = state.containerKey !== '20dc' && state.containerKey !== '20hc';
+        const dist = isLong ? 17.5 : 11.2;
+        camCtrl.desiredTarget.set(0.4, 1.0, 0);
+
+        if (preset === 'iso' || preset === 'orbit360' || preset === 'follow') camCtrl.desiredSpherical.set(dist, Math.PI / 2.85, Math.PI / 4.2);
+        else if (preset === 'top') camCtrl.desiredSpherical.set(dist * 1.15, 0.08, 0);
+        else if (preset === 'side') camCtrl.desiredSpherical.set(dist * 1.05, Math.PI / 2.05, 0);
+        else if (preset === 'door') camCtrl.desiredSpherical.set(isLong ? 14.5 : 9.0, Math.PI / 2.25, Math.PI / 2);
+
+        document.querySelectorAll('.cam-btn').forEach(b => {
+            const act = b.dataset.cam === preset;
+            b.className = act
+                ? 'cam-btn px-2.5 py-1.5 rounded-lg text-[10.5px] font-bold bg-sky-500 text-white transition'
+                : 'cam-btn px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold text-slate-300 hover:bg-white/10 transition';
+        });
+    }
+
+    function onResize() {
+        const container = document.getElementById('canvasContainer');
+        if (!container.clientWidth || !container.clientHeight) return;
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+    }
+
+    let lastTime = performance.now();
+    function animate(now = performance.now()) {
+        requestAnimationFrame(animate);
+        const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+        const dt = rawDt * state.speedMult;
+        lastTime = now;
+
+        if (state.orbit360) camCtrl.desiredSpherical.theta += rawDt * 0.22;
+        if (state.followForklift && state.forkliftEnabled) {
+            camCtrl.desiredTarget.lerp(new THREE.Vector3(forklift.root.position.x - 0.5, 1.0, forklift.root.position.z), 0.06);
+        }
+
+        const lerpF = 0.09;
+        camCtrl.spherical.radius += (camCtrl.desiredSpherical.radius - camCtrl.spherical.radius) * lerpF;
+        camCtrl.spherical.phi += (camCtrl.desiredSpherical.phi - camCtrl.spherical.phi) * lerpF;
+        camCtrl.spherical.theta += (camCtrl.desiredSpherical.theta - camCtrl.spherical.theta) * lerpF;
+        camCtrl.target.lerp(camCtrl.desiredTarget, lerpF);
+        camera.position.setFromSpherical(camCtrl.spherical).add(camCtrl.target);
+        camera.lookAt(camCtrl.target);
+
+        // Forklift wheels & beacon
+        const distMoved = Math.hypot(forklift.root.position.x - forklift.lastX, forklift.root.position.z - forklift.lastZ);
+        forklift.lastX = forklift.root.position.x; forklift.lastZ = forklift.root.position.z;
+        if (distMoved > 0.0001) forklift.wheels.forEach(w => { w.group.rotation.z -= distMoved / w.radius; });
+        if (forklift.beaconLight) {
+            const pulse = forklift.active ? (0.6 + 0.9 * Math.abs(Math.sin(now * 0.008))) : 0.25;
+            forklift.beaconLight.intensity = pulse; forklift.beaconDome.material.emissiveIntensity = pulse;
+        }
+
+        // Tweens
+        for (let i = fxTweens.length - 1; i >= 0; i--) {
+            const tw = fxTweens[i];
+            if (tw.delay > 0) { tw.delay -= dt; continue; }
+            tw.age += dt;
+            const t = Math.min(1, tw.age / tw.duration);
+            if (tw.onUpdate) tw.onUpdate(t);
+            if (t >= 1) { const cb = tw.onComplete; fxTweens.splice(i, 1); if (cb) cb(); }
+        }
+
+        // Rings & Particles
+        for (let i = fxRings.length - 1; i >= 0; i--) {
+            const r = fxRings[i]; r.age += rawDt;
+            const t = Math.min(1, r.age / r.duration);
+            const s = 0.5 + (r.maxScale - 0.5) * easeOutQuint(t);
+            r.mesh.scale.set(s, s, 1); r.mesh.material.opacity = 0.72 * (1 - t);
+            if (t >= 1) { fxGroup.remove(r.mesh); r.mesh.geometry.dispose(); r.mesh.material.dispose(); fxRings.splice(i, 1); }
+        }
+        for (let i = fxParticles.length - 1; i >= 0; i--) {
+            const p = fxParticles[i]; p.age += rawDt;
+            const t = Math.min(1, p.age / p.duration);
+            p.mesh.position.x += p.vx * rawDt; p.mesh.position.y += p.vy * rawDt; p.mesh.position.z += p.vz * rawDt;
+            p.mesh.material.opacity = 0.8 * (1 - t);
+            if (t >= 1) { fxGroup.remove(p.mesh); p.mesh.material.dispose(); fxParticles.splice(i, 1); }
+        }
+
+        // Hover Raycast
+        if (!drag3D.active && !camCtrl.isDragging && !camCtrl.isPanning) {
+            raycaster.setFromCamera(pointerNDC, camera);
+            const allBoxes = [];
+            liveSlots.forEach(r => { if (r) r.boxes.forEach(b => allBoxes.push(b)); });
+            const hits = raycaster.intersectObjects(allBoxes, false);
+            const tooltip = document.getElementById('hoverTooltip');
+            if (hits.length > 0 && hits[0].object.userData.slotIdx >= 0) {
+                hoveredSlotIdx = hits[0].object.userData.slotIdx;
+                const slots = getSlotsForContainer(state.containerKey);
+                const cnt = state.slotContents[hoveredSlotIdx] || 0;
+                tooltip.innerHTML = `<strong class="text-sky-300">#${hoveredSlotIdx + 1} ${slots[hoveredSlotIdx].label}</strong><br><span class="text-slate-300">${cnt} Ekipman • ${state.dragModeEnabled ? 'Sürükleyip taşıyabilirsiniz' : 'Odaklanmak için tıklayın'}</span>`;
+                tooltip.style.opacity = '1';
+            } else {
+                hoveredSlotIdx = -1;
+                tooltip.style.opacity = '0';
+            }
+        }
+
+        liveSlots.forEach((rec, idx) => {
+            if (rec) rec.highlightFrame.material.opacity = (idx === state.selectedSlotIdx || idx === hoveredSlotIdx || (drag3D.active && drag3D.sourceSlotIdx === idx)) ? 0.95 : 0;
+        });
+
+        renderer.render(scene, camera);
+
+        const container = document.getElementById('canvasContainer');
+        const w = container.clientWidth, h = container.clientHeight;
+        for (const item of hudElements) {
+            const v = item.pos.clone().project(camera);
+            if (v.z > 1) item.el.style.opacity = '0';
+            else {
+                item.el.style.opacity = '1';
+                item.el.style.left = ((v.x * 0.5 + 0.5) * w) + 'px';
+                item.el.style.top = ((-v.y * 0.5 + 0.5) * h) + 'px';
+            }
+        }
+    }
+
+    // ==========================================
+    // 14. EVENT BINDINGS & INIT
+    // ==========================================
+    function bindUI() {
+        const leftSb = document.getElementById('leftSidebar');
+        const rightPn = document.getElementById('rightPanel');
+
+        document.getElementById('mobileLeftBtn').addEventListener('click', () => leftSb.classList.remove('-translate-x-full'));
+        document.getElementById('closeLeftBtn').addEventListener('click', () => leftSb.classList.add('-translate-x-full'));
+        document.getElementById('mobileRightBtn').addEventListener('click', () => rightPn.classList.remove('translate-x-full'));
+        document.getElementById('closeRightBtn').addEventListener('click', () => rightPn.classList.add('translate-x-full'));
+
+        document.getElementById('desktopRightToggle').addEventListener('click', () => {
+            state.rightPanelOpen = !state.rightPanelOpen;
+            rightPn.style.width = state.rightPanelOpen ? '375px' : '0px';
+            rightPn.style.opacity = state.rightPanelOpen ? '1' : '0';
+            document.getElementById('rightToggleIcon').textContent = state.rightPanelOpen ? '⇥' : '⇤';
+            setTimeout(onResize, 340);
+        });
+
+        document.querySelectorAll('.cont-btn').forEach(btn => btn.addEventListener('click', () => selectContainer(btn.dataset.cont)));
+        document.getElementById('accessClosedBtn').addEventListener('click', () => setAccessMode('closed'));
+        document.getElementById('accessTenteliBtn').addEventListener('click', () => setAccessMode('tenteli'));
+
+        document.getElementById('btnPlus').addEventListener('click', () => { if (state.qty < 40) applyQuantityChange(state.qty + 1, 'incremental'); });
+        document.getElementById('btnMinus').addEventListener('click', () => { if (state.qty > 0) applyQuantityChange(state.qty - 1, 'incremental'); });
+
+        const qtyInput = document.getElementById('qtyInput');
+        qtyInput.addEventListener('change', () => applyQuantityChange(qtyInput.value, 'full'));
+        qtyInput.addEventListener('keydown', e => { if (e.key === 'Enter') applyQuantityChange(qtyInput.value, 'full'); });
+        document.querySelectorAll('.preset-chip').forEach(btn => btn.addEventListener('click', () => applyQuantityChange(Number(btn.dataset.qty), 'full')));
+
+        document.getElementById('btnAutoOptimize').addEventListener('click', () => applyQuantityChange(qtyInput.value, 'full'));
+        document.getElementById('btnFillMax').addEventListener('click', () => {
+            const cont = CONTAINERS[state.containerKey];
+            applyQuantityChange(cont.maxPallets * (state.allow200cm ? 4 : 3), 'full');
+        });
+        document.getElementById('btnClear').addEventListener('click', () => applyQuantityChange(0, 'full'));
+        document.getElementById('btnDemoBlocker').addEventListener('click', runBlockerDemo);
+
+        document.getElementById('btnResetManualTop').addEventListener('click', () => applyQuantityChange(state.qty, 'full'));
+        document.getElementById('btnResetManualSide').addEventListener('click', () => applyQuantityChange(state.qty, 'full'));
+
+        document.getElementById('toggle200cmBtn').addEventListener('click', () => set200cmMode(!state.allow200cm));
+        document.getElementById('toggleForkliftBtn').addEventListener('click', () => setForkliftMode(!state.forkliftEnabled));
+        document.getElementById('quickEnginePill').addEventListener('click', () => setForkliftMode(!state.forkliftEnabled));
+
+        document.getElementById('quickDragPill').addEventListener('click', () => {
+            state.dragModeEnabled = !state.dragModeEnabled;
+            const pill = document.getElementById('quickDragPill');
+            pill.innerHTML = state.dragModeEnabled ? '<span>✋ Manuel Taşıma: AÇIK</span>' : '<span>✋ Manuel Taşıma: KAPALI</span>';
+            pill.className = state.dragModeEnabled
+                ? 'liquid-glass px-3 py-1.5 rounded-xl text-[10.5px] font-bold text-emerald-300 border-emerald-400/40 hover:bg-white/10 flex items-center gap-1.5 transition active:scale-95'
+                : 'liquid-glass px-3 py-1.5 rounded-xl text-[10.5px] font-bold text-slate-400 border-white/10 hover:bg-white/10 flex items-center gap-1.5 transition active:scale-95';
+        });
+
+        document.getElementById('quickAudioPill').addEventListener('click', () => {
+            state.audioEnabled = !state.audioEnabled;
+            document.getElementById('quickAudioPill').textContent = state.audioEnabled ? '🔊' : '🔇';
+        });
+
+        document.getElementById('unitWeightInput').addEventListener('input', e => {
+            state.unitKg = Math.max(20, Math.min(500, Number(e.target.value) || 95));
+            refreshAllUI();
+        });
+        document.getElementById('palletWeightInput').addEventListener('input', e => {
+            state.palletTareKg = Math.max(5, Math.min(100, Number(e.target.value) || 25));
+            refreshAllUI();
+        });
+
+        document.querySelectorAll('.speed-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.speedMult = Number(btn.dataset.speed);
+                document.querySelectorAll('.speed-btn').forEach(b => {
+                    const act = Number(b.dataset.speed) === state.speedMult;
+                    b.className = act
+                        ? 'speed-btn px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-500 text-white transition'
+                        : 'speed-btn px-2 py-0.5 rounded-md text-[10px] font-bold text-slate-400 hover:text-white transition';
+                });
+            });
+        });
+
+        document.getElementById('toggleDoors').addEventListener('change', e => {
+            state.doorsOpen = e.target.checked;
+            const d0 = doorOpenFrac, c0 = curtainOpenFrac, tgt = state.doorsOpen ? 1 : 0;
+            fxTweens.push({
+                age: 0, duration: 0.65, delay: 0,
+                onUpdate(t) {
+                    const e2 = easeInOutCubic(t);
+                    doorOpenFrac = d0 + (tgt - d0) * e2; updateDoorAngles(doorOpenFrac);
+                    if (state.accessMode === 'tenteli') { curtainOpenFrac = c0 + (tgt - c0) * e2; updateCurtainScale(curtainOpenFrac); }
+                }
+            });
+        });
+        document.getElementById('toggleXray').addEventListener('change', e => { state.xray = e.target.checked; buildContainerMesh(); });
+        document.getElementById('toggleDunnage').addEventListener('change', e => { state.showDunnage = e.target.checked; refreshAllUI(); });
+        document.getElementById('toggleCoG').addEventListener('change', e => { state.showCoG = e.target.checked; refreshAllUI(); });
+        document.getElementById('toggleDims').addEventListener('change', e => { state.showDims = e.target.checked; refreshAllUI(); });
+        document.getElementById('toggleLightTheme').addEventListener('change', e => {
+            state.lightTheme = e.target.checked;
+            const bg = state.lightTheme ? 0xe2e8f0 : 0x080d19;
+            scene.background.setHex(bg);
+            scene.fog.color.setHex(bg);
+            groundMesh.material.color.setHex(state.lightTheme ? 0xcbd5e1 : 0x0c1424);
+        });
+
+        document.querySelectorAll('.cam-btn').forEach(btn => btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam)));
+
+        document.getElementById('btnCopyPlan').addEventListener('click', () => {
+            const m = computeMetrics();
+            const lines = [
+                `PORT PILATES — AKILLI YÜKLEME PLANI`,
+                `Araç: ${m.cont.name} | Erişim: ${state.accessMode === 'tenteli' ? 'Tenteli (Yandan)' : 'Kapalı Konteyner'}`,
+                `İstif: ${state.allow200cm ? "200 cm (4'lü)" : "150 cm (3'lü)"} | Toplam: ${m.insideBoxes} Ekipman / ${m.occupied.length} Palet`,
+                `Dizilim: ${m.occupied.map(p => `#${p.slotIdx + 1} ${p.label}: ${p.boxCount}x (${p.totalH}cm)`).join(' | ')}`,
+                `Ağırlık: Brüt ${m.totalGrossKg} kg (Net ${m.totalNetKg} + Dara ${m.totalTareKg}) | Hacim: %${m.volUtil.toFixed(1)}`
+            ];
+            const ta = document.createElement('textarea');
+            ta.value = lines.join('\n'); document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); showToast('📋', 'Yükleme planı kopyalandı!'); } catch {}
+            document.body.removeChild(ta);
+        });
+    }
+
+    window.onload = function () {
+        initThree();
+        bindUI();
+        buildContainerMesh();
+        animate();
+        applyQuantityChange(6, 'full');
+    };
+    </script>
+</body>
+</html>

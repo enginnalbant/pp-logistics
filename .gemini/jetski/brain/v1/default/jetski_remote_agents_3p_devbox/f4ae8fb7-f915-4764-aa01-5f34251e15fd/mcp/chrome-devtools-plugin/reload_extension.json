@@ -1,0 +1,1 @@
+{"name":"reload_extension","description":"Reloads an unpacked Chrome extension by its ID.","parameters":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":{},"properties":{"id":{"description":"ID of the extension to reload.","type":"string"}},"required":["id"],"type":"object"}}

@@ -1,0 +1,1 @@
+{"name":"trigger_extension_action","description":"Triggers the default action of an extension by its ID.","parameters":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":{},"properties":{"id":{"description":"ID of the extension to trigger the action for.","type":"string"}},"required":["id"],"type":"object"}}

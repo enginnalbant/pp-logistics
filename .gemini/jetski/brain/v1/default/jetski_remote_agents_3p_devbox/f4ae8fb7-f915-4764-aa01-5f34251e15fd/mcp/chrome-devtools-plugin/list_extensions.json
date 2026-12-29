@@ -1,0 +1,1 @@
+{"name":"list_extensions","description":"Lists all the Chrome extensions installed in the browser. This includes their name, ID, version, and enabled status.","parameters":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":{},"properties":{},"type":"object"}}

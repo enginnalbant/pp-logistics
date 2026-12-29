@@ -1,0 +1,1 @@
+{"name":"install_extension","description":"Installs a Chrome extension from the given path.","parameters":{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":{},"properties":{"path":{"description":"Absolute path to the unpacked extension folder.","type":"string"}},"required":["path"],"type":"object"}}

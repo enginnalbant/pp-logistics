@@ -1,0 +1,88 @@
+=== 1/5 Running Rust unit tests ===
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running unittests src/lib.rs (target/debug/build/sim-core/f49d39360d9159e0/out/sim_core-f49d39360d9159e0)
+
+running 9 tests
+test metrics::tests::test_compute_metrics_default_6_items_20dc ... ok
+test metrics::tests::test_compute_metrics_empty_and_overflow ... ok
+test packing::tests::test_blocking_slots_order ... ok
+test engine::tests::test_delta_carry_exact_add_and_remove ... ok
+test engine::tests::test_closed_blocker_demo_adds_exact_1_box ... ok
+test packing::tests::test_distribute_items_rules ... ok
+test packing::tests::test_right_aligned_zero_gap_slots_20dc ... ok
+test packing::tests::test_crosswise_90_rotation_support ... ok
+test engine::tests::test_all_15_vehicles_and_90_deg_rotation ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/sim-wasm/e3935dbeb7cc662e/out/sim_wasm-e3935dbeb7cc662e)
+   Doc-tests sim_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sim_wasm
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== 2/5 Building Rust WASM (release, MVP-compatible for wasm2js fallback) ===
+    Finished `release` profile [optimized] target(s) in 0.09s
+=== 3/5 Copying WASM & generating CSP-safe Rust wasm2js fallback (binaryen) ===
+=== 4/5 Typechecking & building standard web bundle (web/dist/) ===
+npm notice run port-pilates-sim-web@0.1.0 npx
+npm notice run 'tsc' --noEmit
+npm notice run port-pilates-sim-web@0.1.0 build
+npm notice run vite build
+vite v8.4.6 building client environment for production...
+transforming...
+✓ 1153 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                20.66 kB │ gzip:   5.17 kB
+dist/assets/sim_wasm_mvp-D78J4bSF.wasm        354.89 kB │ gzip:  91.07 kB
+dist/assets/index-DuqAtoqn.css                 21.42 kB │ gzip:   4.82 kB
+dist/assets/webworkerAll-XMiC1vow.js            0.05 kB │ gzip:   0.06 kB
+dist/assets/Filter-B8FEWb-9.js                  0.88 kB │ gzip:   0.47 kB
+dist/assets/getTexelRangeBoxes-CSowZzy5.js      3.59 kB │ gzip:   1.22 kB
+dist/assets/init-B31BoCv6.js                   15.43 kB │ gzip:   4.72 kB
+dist/assets/CanvasRenderer-fI6tD1uC.js         17.25 kB │ gzip:   5.67 kB
+dist/assets/browserAll-DOdY5zAp.js             43.61 kB │ gzip:  11.28 kB
+dist/assets/RenderTargetSystem-Bj-5Fg_r.js     53.65 kB │ gzip:  14.69 kB
+dist/assets/WebGPURenderer-D2VvJIOW.js         59.11 kB │ gzip:  16.96 kB
+dist/assets/WebGLRenderer-D7rX-f2C.js          60.13 kB │ gzip:  16.48 kB
+dist/assets/sim_wasm_js-d0J9SxwR.js           431.60 kB │ gzip: 112.73 kB
+dist/assets/three.webgpu-qacYcC71.js          757.53 kB │ gzip: 211.95 kB
+dist/assets/index-BOSAO_VW.js               1,294.21 kB │ gzip: 361.65 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1.51s
+=== 5/5 Building standalone single-file HTML (dist-single/port-pilates-sim.html) ===
+npm notice run port-pilates-sim-web@0.1.0 build:single
+npm notice run SINGLE_FILE=true vite build --outDir ../dist-single
+vite v8.4.6 building client environment for production...
+transforming...
+✓ 1153 modules transformed.
+rendering chunks...
+[plugin vite:singlefile] 
+
+[plugin vite:singlefile] Inlining: index-CC-3Orz3.js
+[plugin vite:singlefile] Inlining: style-DuqAtoqn.css
+computing gzip size...
+../dist-single/index.html  3,268.70 kB │ gzip: 905.10 kB
+
+✓ built in 1.72s
+=== Build Complete ===
+-rw-r--r-- 1 antigravity antigravity 3.2M Dec 29 05:11 /home/antigravity/port-pilates-sim/dist-single/port-pilates-sim.html
+-rw-r--r-- 1 antigravity antigravity  21K Dec 29 05:11 /home/antigravity/port-pilates-sim/web/dist/index.html
