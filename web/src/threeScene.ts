@@ -934,35 +934,33 @@ export class ThreeSceneManager {
 
     const fx = getLightingFXTextures();
 
+    // Translucent amber strobe dome + internal rotating reflector mirror + glowing halo (no cone)
     this.forkliftBeaconDome = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.055, 0.065, 0.12, 12),
-      new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.5 }),
+      new THREE.CylinderGeometry(0.055, 0.068, 0.13, 14),
+      new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 1.5,
+        transparent: true,
+        opacity: 0.76,
+        roughness: 0.15,
+      }),
     );
     this.forkliftBeaconDome.position.set(1.32, 2.03, 0);
     root.add(this.forkliftBeaconDome);
 
-    this.forkliftBeaconLight = new THREE.PointLight(0xf59e0b, 1.2, 6.0);
+    this.forkliftBeaconLight = new THREE.PointLight(0xf59e0b, 1.4, 6.5);
     this.forkliftBeaconLight.position.set(1.32, 2.15, 0);
     root.add(this.forkliftBeaconLight);
 
-    // Rotating amber strobe sweep cone + glowing halo sprite
     this.forkliftBeaconSweep = new THREE.Group();
-    this.forkliftBeaconSweep.position.set(1.32, 2.05, 0);
-    const beaconSweepCone = new THREE.Mesh(
-      new THREE.ConeGeometry(0.42, 1.9, 12, 1, true),
-      new THREE.MeshBasicMaterial({
-        map: fx.volumetricBeam,
-        color: 0xf59e0b,
-        transparent: true,
-        opacity: 0.36,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
+    this.forkliftBeaconSweep.position.set(1.32, 2.03, 0);
+    const beaconReflector = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.08, 0.02),
+      new THREE.MeshBasicMaterial({ color: 0xfffbeb }),
     );
-    beaconSweepCone.rotation.z = Math.PI / 2;
-    beaconSweepCone.position.set(0.95, 0, 0);
-    this.forkliftBeaconSweep.add(beaconSweepCone);
+    beaconReflector.position.set(0.025, 0, 0);
+    this.forkliftBeaconSweep.add(beaconReflector);
     root.add(this.forkliftBeaconSweep);
 
     this.forkliftBeaconHalo = new THREE.Sprite(
@@ -978,22 +976,19 @@ export class ThreeSceneManager {
     this.forkliftBeaconHalo.scale.set(0.95, 0.95, 1);
     root.add(this.forkliftBeaconHalo);
 
-    // Dual Fresnel LED Work Headlights + Additive Volumetric Beams + Lens Halos
+    // Real dynamic SpotLight mounted on forklift mast (illuminates pallets, cartons & container walls)
+    const headSpot = new THREE.SpotLight(0xe0f2fe, 5.5, 11.5, Math.PI / 4.0, 0.78, 1.4);
+    headSpot.position.set(0.24, 1.7, 0);
+    headSpot.target.position.set(-4.2, 0.35, 0);
+    root.add(headSpot, headSpot.target);
+
+    // Dual Fresnel LED Work Headlights + Lens Halos + Rear LED Brake/Tail Lights (no cones)
     const ledMat = new THREE.MeshBasicMaterial({ map: fx.headlightLens });
-    const coneMat = new THREE.MeshBasicMaterial({
-      map: fx.volumetricBeam,
-      color: 0xe0f2fe,
-      transparent: true,
-      opacity: 0.24,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
     const hlHaloMat = new THREE.SpriteMaterial({
       map: fx.coolHalo,
       blending: THREE.AdditiveBlending,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       depthWrite: false,
     });
     const tlMat = new THREE.MeshBasicMaterial({ map: fx.taillightLens });
@@ -1013,13 +1008,8 @@ export class ThreeSceneManager {
 
       const halo = new THREE.Sprite(hlHaloMat);
       halo.position.set(0.2, 1.72, z);
-      halo.scale.set(0.65, 0.65, 1);
+      halo.scale.set(0.68, 0.68, 1);
       root.add(halo);
-
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 3.2, 14, 1, true), coneMat);
-      cone.rotation.z = -Math.PI / 2 - 0.2;
-      cone.position.set(-1.3, 1.38, z);
-      root.add(cone);
 
       // Rear LED brake/tail light
       const tail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.14), tlMat);
@@ -1032,19 +1022,21 @@ export class ThreeSceneManager {
       root.add(tlHalo);
     });
 
-    // Front headlight ground illumination pool
+    // Realistic dual-beam floor illumination pattern ahead of the forklift (-X)
     const frontPool = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.8, 2.2),
+      new THREE.PlaneGeometry(5.6, 2.4),
       new THREE.MeshBasicMaterial({
-        map: fx.coolGroundPool,
+        map: fx.headlightGroundPattern,
+        color: 0xe0f2fe,
         transparent: true,
-        opacity: 0.32,
+        opacity: 0.36,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
     frontPool.rotation.x = -Math.PI / 2;
-    frontPool.position.set(-2.1, 0.025, 0);
+    frontPool.rotation.z = Math.PI;
+    frontPool.position.set(-2.9, 0.025, 0);
     root.add(frontPool);
 
     // Realistic glowing radial Blue Pedestrian Safety Spot (rear warning projection)

@@ -3,7 +3,6 @@ import * as THREE from 'three';
 export interface LightingFXTextures {
   headlightLens: THREE.CanvasTexture;
   taillightLens: THREE.CanvasTexture;
-  volumetricBeam: THREE.CanvasTexture;
   warmHalo: THREE.CanvasTexture;
   coolHalo: THREE.CanvasTexture;
   amberHalo: THREE.CanvasTexture;
@@ -11,14 +10,15 @@ export interface LightingFXTextures {
   greenHalo: THREE.CanvasTexture;
   warmGroundPool: THREE.CanvasTexture;
   coolGroundPool: THREE.CanvasTexture;
+  headlightGroundPattern: THREE.CanvasTexture;
   blueSpotPool: THREE.CanvasTexture;
 }
 
 let cachedFX: LightingFXTextures | null = null;
 
 /**
- * Shared offline procedural 4K-grade lighting, Fresnel lens, volumetric beam,
- * anamorphic halo, and ground light-pool textures (zero external assets, 120 FPS).
+ * Shared offline procedural 4K-grade lighting, Fresnel lens, anamorphic bloom halo,
+ * and realistic ground light-projection textures (zero cones, zero external assets, 120 FPS).
  */
 export function getLightingFXTextures(): LightingFXTextures {
   if (cachedFX) return cachedFX;
@@ -26,7 +26,6 @@ export function getLightingFXTextures(): LightingFXTextures {
   cachedFX = {
     headlightLens: createHeadlightLensTexture(),
     taillightLens: createTaillightLensTexture(),
-    volumetricBeam: createVolumetricBeamTexture(),
     warmHalo: createLightHaloTexture('#fffbeb', '#fde68a', 'rgba(251, 191, 36, 0)'),
     coolHalo: createLightHaloTexture('#ffffff', '#bae6fd', 'rgba(56, 189, 248, 0)'),
     amberHalo: createLightHaloTexture('#fef3c7', '#f59e0b', 'rgba(245, 158, 11, 0)'),
@@ -34,6 +33,7 @@ export function getLightingFXTextures(): LightingFXTextures {
     greenHalo: createLightHaloTexture('#dcfce7', '#22c55e', 'rgba(34, 197, 94, 0)'),
     warmGroundPool: createGroundLightPoolTexture('254, 243, 199'),
     coolGroundPool: createGroundLightPoolTexture('224, 242, 254'),
+    headlightGroundPattern: createHeadlightGroundPatternTexture(),
     blueSpotPool: createGroundLightPoolTexture('56, 189, 248'),
   };
   return cachedFX;
@@ -119,28 +119,42 @@ function createTaillightLensTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
-function createVolumetricBeamTexture(): THREE.CanvasTexture {
-  const w = 128;
+function createHeadlightGroundPatternTexture(): THREE.CanvasTexture {
+  const w = 512;
   const h = 256;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, w, h);
 
-  // Vertical gradient: bright at cone apex (top, y=0) -> smooth fade to 0 at base (y=h)
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0.0, 'rgba(255, 255, 255, 0.92)');
-  g.addColorStop(0.18, 'rgba(255, 255, 255, 0.55)');
-  g.addColorStop(0.55, 'rgba(255, 255, 255, 0.18)');
-  g.addColorStop(0.85, 'rgba(255, 255, 255, 0.04)');
-  g.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
-  ctx.fillStyle = g;
+  // Realistic dual-beam automotive low-beam light throw on road/floor (+X is right)
+  const drawBeamLobe = (cy: number) => {
+    const g = ctx.createRadialGradient(90, cy, 8, 220, cy, 240);
+    g.addColorStop(0.0, 'rgba(255, 252, 235, 0.85)');
+    g.addColorStop(0.28, 'rgba(254, 243, 199, 0.48)');
+    g.addColorStop(0.62, 'rgba(253, 230, 138, 0.16)');
+    g.addColorStop(1.0, 'rgba(253, 230, 138, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(235, cy, 245, 76, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  drawBeamLobe(h * 0.34);
+  drawBeamLobe(h * 0.66);
+
+  // Soft near-bumper cutoff fade on left edge (x = 0..45)
+  ctx.globalCompositeOperation = 'destination-in';
+  const mask = ctx.createLinearGradient(0, 0, w, 0);
+  mask.addColorStop(0.0, 'rgba(255,255,255,0)');
+  mask.addColorStop(0.12, 'rgba(255,255,255,1)');
+  mask.addColorStop(0.82, 'rgba(255,255,255,0.85)');
+  mask.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = mask;
   ctx.fillRect(0, 0, w, h);
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  return tex;
+  return new THREE.CanvasTexture(c);
 }
 
 function createLightHaloTexture(inner: string, mid: string, outer: string): THREE.CanvasTexture {
