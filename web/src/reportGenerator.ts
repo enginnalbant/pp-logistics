@@ -143,11 +143,11 @@ export function drawIsometricCutawayScene(
   // Fit bounding box inside areaX..areaX+areaW, areaY..areaY+areaH with callout margins
   const rawSpanX = L * cosL + W * cosW;
   const rawSpanY = L * sinL + W * sinW + H;
-  const scale = Math.min((areaW * 0.72) / rawSpanX, (areaH * 0.68) / rawSpanY);
+  const scale = Math.min((areaW * 0.68) / rawSpanX, (areaH * 0.66) / rawSpanY);
 
-  // Origin (x=0 back-right-bottom corner of container interior)
-  const ox = areaX + areaW * 0.5 + (W * cosW - L * cosL) * scale * 0.48 - 18;
-  const oy = areaY + areaH * 0.56 + (H * 0.42 - (L * sinL + W * sinW) * 0.32) * scale;
+  // Origin (x=0 back-right-bottom corner of container interior), vertically centered
+  const ox = areaX + areaW * 0.5 + (W * cosW - L * cosL) * scale * 0.45 - 10;
+  const oy = areaY + areaH * 0.48 + (H * 0.52 - (L * sinL + W * sinW) * 0.48) * scale;
 
   // Project container coordinates:
   // u = 0..L (back wall to rear door, going down-right)
@@ -298,13 +298,16 @@ export function drawIsometricCutawayScene(
   ctx.fillText(`İç Uzunluk: ${st.L} cm`, 0, 0);
   ctx.restore();
 
-  // Top-Back: İç Genişlik
+  // Top-Back: İç Genişlik (always upright left-to-right)
   const [uw1x, uw1y] = proj(0, 0, H + 34);
   const [uw2x, uw2y] = proj(0, W, H + 34);
   drawDimArrow(ctx, uw1x, uw1y, uw2x, uw2y, '#93c5fd');
   ctx.save();
-  ctx.translate((uw1x + uw2x) / 2, (uw1y + uw2y) / 2 - 12);
-  ctx.rotate(Math.atan2(uw2y - uw1y, uw2x - uw1x));
+  ctx.translate((uw1x + uw2x) / 2, (uw1y + uw2y) / 2 - 14);
+  let wAngle = Math.atan2(uw2y - uw1y, uw2x - uw1x);
+  if (wAngle > Math.PI / 2) wAngle -= Math.PI;
+  if (wAngle < -Math.PI / 2) wAngle += Math.PI;
+  ctx.rotate(wAngle);
   ctx.fillStyle = '#f8fafc';
   ctx.font = '800 17px Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
