@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::constants::{ContainerKey, Lane, PALLET_L_CM, PalletOrientation};
+use crate::constants::{ContainerKey, Lane, PalletOrientation};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SlotDef {
@@ -19,36 +19,35 @@ pub struct Vec2Pos {
     pub z: f64,
 }
 
-/// Returns true if the vehicle internal width can fit a 90°-rotated (240 cm wide) pallet.
-pub fn can_rotate_90(key: ContainerKey) -> bool {
-    key.spec().width_cm >= PALLET_L_CM
+/// Returns true if the vehicle internal width can fit a 90°-rotated pallet without width overflow.
+pub fn can_rotate_90_cleanly(key: ContainerKey, box_l_cm: f64) -> bool {
+    key.spec().width_cm >= box_l_cm
 }
 
-/// Computes `(nx_rows, ny_cols, max_pallets)` for the given vehicle and pallet orientation.
-pub fn grid_dims(key: ContainerKey, orientation: PalletOrientation) -> (usize, usize, usize) {
+/// Computes `(nx_rows, ny_cols, max_pallets)` for the given vehicle, orientation, and custom pallet footprint.
+/// 90° rotation is selectable on ALL vehicles (any width overflow is surfaced as a warning).
+pub fn grid_dims(
+    key: ContainerKey,
+    orientation: PalletOrientation,
+    box_l_cm: f64,
+    box_w_cm: f64,
+) -> (usize, usize, usize) {
     let spec = key.spec();
-    let eff_orient = if orientation == PalletOrientation::Crosswise90 && !can_rotate_90(key) {
-        PalletOrientation::Lengthwise
-    } else {
-        orientation
-    };
-    let (pl_cm, pw_cm) = eff_orient.footprint_cm();
+    let (pl_cm, pw_cm) = orientation.footprint_cm_for(box_l_cm, box_w_cm);
     let nx = ((spec.length_cm - 2.0) / pl_cm).floor().max(1.0) as usize;
     let ny = ((spec.width_cm - 2.0) / pw_cm).floor().max(1.0) as usize;
     (nx, ny, nx * ny)
 }
 
-/// Distributes `total_items` across pallets as evenly as possible.
-/// Under 150cm mode (`allow_200cm = false`), max 3 per pallet (4 -> 2+2).
-/// Under 200cm mode (`allow_200cm = true`), max 4 per pallet (4 -> 4).
-pub fn distribute_items(total_items: usize, allow_200cm: bool) -> Vec<usize> {
+/// Distributes `total_items` across pallets as evenly as possible, up to `max_stack` (3, 4, or 5) per pallet.
+pub fn distribute_items(total_items: usize, max_stack: usize) -> Vec<usize> {
     if total_items == 0 {
         return Vec::new();
     }
-    if total_items <= 3 {
+    let max_per = max_stack.clamp(1, 5);
+    if total_items <= max_per {
         return vec![total_items];
     }
-    let max_per = if allow_200cm { 4 } else { 3 };
     let p = total_items.div_ceil(max_per);
     let base = total_items / p;
     let rem = total_items % p;
@@ -64,15 +63,12 @@ pub fn distribute_items(total_items: usize, allow_200cm: bool) -> Vec<usize> {
 pub fn get_slots_for_container(
     key: ContainerKey,
     orientation: PalletOrientation,
+    box_l_cm: f64,
+    box_w_cm: f64,
 ) -> Vec<SlotDef> {
     let spec = key.spec();
-    let eff_orient = if orientation == PalletOrientation::Crosswise90 && !can_rotate_90(key) {
-        PalletOrientation::Lengthwise
-    } else {
-        orientation
-    };
-    let (pl_cm, pw_cm) = eff_orient.footprint_cm();
-    let (nx, ny, max_pallets) = grid_dims(key, eff_orient);
+    let (pl_cm, pw_cm) = orientation.footprint_cm_for(box_l_cm, box_w_cm);
+    let (nx, ny, max_pallets) = grid_dims(key, orientation, box_l_cm, box_w_cm);
 
     let l = spec.length_cm / 100.0;
     let w = spec.width_cm / 100.0;
@@ -93,7 +89,11 @@ pub fn get_slots_for_container(
 
         for c in 0..ny {
             // Flushed to right wall (-W/2 + 0.02), zero gap between pallets!
-            let z = -w / 2.0 + 0.02 + pw / 2.0 + (c as f64) * pw;
+            let z = if ny == 1 && pw_cm > spec.width_cm {
+                0.0 // Center single wide pallet so overflow is symmetrical in 3D view
+            } else {
+                -w / 2.0 + 0.02 + pw / 2.0 + (c as f64) * pw
+            };
             let (lane, label) = if ny == 1 {
                 (Lane::Center, format!("Enine {}", row_name))
             } else if c == 0 {
@@ -121,17 +121,19 @@ pub fn get_slots_for_container(
 pub fn get_staging_slot_pos(
     key: ContainerKey,
     orientation: PalletOrientation,
+    box_l_cm: f64,
+    box_w_cm: f64,
     stage_idx: usize,
 ) -> Vec2Pos {
     let spec = key.spec();
     let l = spec.length_cm / 100.0;
     let w = spec.width_cm / 100.0;
-    let (pl_cm, pw_cm) = orientation.footprint_cm();
+    let (pl_cm, pw_cm) = orientation.footprint_cm_for(box_l_cm, box_w_cm);
     let pl = pl_cm / 100.0;
     let pw = pw_cm / 100.0;
     let base_x = l / 2.0 + 2.8;
 
-    if orientation == PalletOrientation::Crosswise90 && can_rotate_90(key) {
+    if orientation == PalletOrientation::Crosswise90 {
         Vec2Pos {
             x: base_x + (stage_idx as f64) * (pl + 0.35),
             z: 0.0,
@@ -153,11 +155,13 @@ pub fn get_staging_slot_pos(
 pub fn get_blocking_slots(
     key: ContainerKey,
     orientation: PalletOrientation,
+    box_l_cm: f64,
+    box_w_cm: f64,
     live_counts: &[usize],
     target_slot_idx: usize,
 ) -> Vec<SlotDef> {
-    let (nx, ny, _) = grid_dims(key, orientation);
-    let slots = get_slots_for_container(key, orientation);
+    let (nx, ny, _) = grid_dims(key, orientation, box_l_cm, box_w_cm);
+    let slots = get_slots_for_container(key, orientation, box_l_cm, box_w_cm);
     let Some(target) = slots.get(target_slot_idx) else {
         return Vec::new();
     };
@@ -181,40 +185,42 @@ mod tests {
 
     #[test]
     fn test_distribute_items_rules() {
-        assert_eq!(distribute_items(0, false), Vec::<usize>::new());
-        assert_eq!(distribute_items(1, false), vec![1]);
-        assert_eq!(distribute_items(3, false), vec![3]);
-        assert_eq!(distribute_items(4, false), vec![2, 2]);
-        assert_eq!(distribute_items(4, true), vec![4]);
-        assert_eq!(distribute_items(6, false), vec![3, 3]);
-        assert_eq!(distribute_items(7, false), vec![3, 2, 2]);
-        assert_eq!(distribute_items(16, true), vec![4, 4, 4, 4]);
+        assert_eq!(distribute_items(0, 3), Vec::<usize>::new());
+        assert_eq!(distribute_items(1, 3), vec![1]);
+        assert_eq!(distribute_items(3, 3), vec![3]);
+        assert_eq!(distribute_items(4, 3), vec![2, 2]);
+        assert_eq!(distribute_items(4, 4), vec![4]);
+        assert_eq!(distribute_items(5, 5), vec![5]);
+        assert_eq!(distribute_items(6, 3), vec![3, 3]);
+        assert_eq!(distribute_items(7, 3), vec![3, 2, 2]);
+        assert_eq!(distribute_items(15, 5), vec![5, 5, 5]);
+        assert_eq!(distribute_items(16, 4), vec![4, 4, 4, 4]);
     }
 
     #[test]
     fn test_right_aligned_zero_gap_slots_20dc() {
-        let slots = get_slots_for_container(ContainerKey::Dc20, PalletOrientation::Lengthwise);
+        let slots = get_slots_for_container(ContainerKey::Dc20, PalletOrientation::Lengthwise, 240.0, 90.0);
         assert_eq!(slots.len(), 4);
         assert_eq!(slots[0].label, "Sağ Arka");
         assert_eq!(slots[1].label, "Sol Arka");
         assert_eq!(slots[2].label, "Sağ Ön");
         assert_eq!(slots[3].label, "Sol Ön");
-        // Zero gap between col 0 and col 1: z[1] - z[0] == 0.90m exactly!
         assert!((slots[1].z - slots[0].z - 0.90).abs() < 1e-6);
-        // Zero gap between row 0 and row 1: x[2] - x[0] == 2.40m exactly!
         assert!((slots[2].x - slots[0].x - 2.40).abs() < 1e-6);
-        // Flushed to right wall (-2.352/2 + 0.02 + 0.45)
         assert!((slots[0].z - (-2.352 / 2.0 + 0.02 + 0.45)).abs() < 1e-6);
     }
 
     #[test]
-    fn test_crosswise_90_rotation_support() {
-        assert!(!can_rotate_90(ContainerKey::Dc20));
-        assert!(can_rotate_90(ContainerKey::Tenteli));
-        assert!(can_rotate_90(ContainerKey::Pw40));
+    fn test_crosswise_90_rotation_support_all_vehicles() {
+        // 240cm on 20'DC is selectable even though it overflows width slightly
+        assert!(!can_rotate_90_cleanly(ContainerKey::Dc20, 240.0));
+        // 230x72x40cm alternative standard fits cleanly on 20'DC when rotated 90°!
+        assert!(can_rotate_90_cleanly(ContainerKey::Dc20, 230.0));
+        let (nx20, ny20, max20) = grid_dims(ContainerKey::Dc20, PalletOrientation::Crosswise90, 230.0, 72.0);
+        assert_eq!((nx20, ny20, max20), (8, 1, 8));
 
-        // 13.6m Tenteli rotated 90°: floor(1358 / 90) = 15 rows x 1 col = 15 pallets
-        let (nx, ny, max_p) = grid_dims(ContainerKey::Tenteli, PalletOrientation::Crosswise90);
+        // 13.6m Tenteli rotated 90° with 240x90: floor(1358 / 90) = 15 rows x 1 col = 15 pallets
+        let (nx, ny, max_p) = grid_dims(ContainerKey::Tenteli, PalletOrientation::Crosswise90, 240.0, 90.0);
         assert_eq!((nx, ny, max_p), (15, 1, 15));
     }
 
@@ -223,6 +229,8 @@ mod tests {
         let blockers = get_blocking_slots(
             ContainerKey::Dc20,
             PalletOrientation::Lengthwise,
+            240.0,
+            90.0,
             &[3, 3, 2, 2],
             0,
         );
@@ -233,6 +241,8 @@ mod tests {
         let blockers_40 = get_blocking_slots(
             ContainerKey::Dc40,
             PalletOrientation::Lengthwise,
+            240.0,
+            90.0,
             &all_full,
             0,
         );

@@ -25,6 +25,7 @@ export class SimUI {
   private lastMetrics: MetricsSnapshot | null = null;
   private lastFrame: FrameSnapshot | null = null;
   private lastReportHtml = '';
+  private dismissedWarningKey = '';
 
   constructor(
     private engine: WasmSimEngine,
@@ -122,9 +123,33 @@ export class SimUI {
     document.getElementById('accessTenteliBtn')?.addEventListener('click', () => this.engine.set_access_mode('tenteli'));
     document.getElementById('accessOpenBtn')?.addEventListener('click', () => this.engine.set_access_mode('open'));
 
-    // 90° Pallet orientation
+    // 90° Pallet orientation (available on ALL vehicle types)
     document.getElementById('orientLengthBtn')?.addEventListener('click', () => this.engine.set_orientation('lengthwise'));
     document.getElementById('orientCrossBtn')?.addEventListener('click', () => this.engine.set_orientation('crosswise_90'));
+
+    // Product / Box Dimension Standards (240x90x50 & 230x72x40) + Creator Wizard
+    document.getElementById('boxPresetStdBtn')?.addEventListener('click', () => {
+      this.dismissedWarningKey = '';
+      this.engine.set_box_dims(240, 90, 50, 95, 'Standart Pilates (240×90×50)');
+    });
+    document.getElementById('boxPresetAltBtn')?.addEventListener('click', () => {
+      this.dismissedWarningKey = '';
+      this.engine.set_box_dims(230, 72, 40, 75, 'Alternatif Standart (230×72×40)');
+    });
+    this.setupBoxWizard();
+
+    // Live Clearance HUD collapse/expand toggle
+    document.getElementById('liveClearanceToggle')?.addEventListener('click', () => {
+      document.getElementById('liveClearanceHud')?.classList.toggle('collapsed');
+    });
+
+    // Animated Dimension Warning Pop-up close button
+    document.getElementById('dimAlertCloseBtn')?.addEventListener('click', () => {
+      if (this.lastMetrics?.warnings?.length) {
+        this.dismissedWarningKey = this.lastMetrics.warnings.map((w) => `${w.code}:${w.metric_text}`).join('|');
+      }
+      document.getElementById('dimAlertPopup')?.classList.add('hidden');
+    });
 
     // Quantity controls (incremental uses exact delta forklift!)
     document.getElementById('btnPlus')?.addEventListener('click', () => {
@@ -176,12 +201,17 @@ export class SimUI {
     document.getElementById('btnResetManualTop')?.addEventListener('click', resetManual);
     document.getElementById('btnResetManualSide')?.addEventListener('click', resetManual);
 
-    document.getElementById('toggle200cmBtn')?.addEventListener('click', () => {
-      this.engine.set_200cm_mode(!(this.lastMetrics?.allow_200cm ?? false));
+    // 3 / 4 / 5 Stack Mode Selector
+    document.querySelectorAll<HTMLButtonElement>('#stackModeGroup [data-stack]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.dismissedWarningKey = '';
+        this.motion.pulseElement(btn);
+        this.engine.set_max_stack(Number(btn.dataset.stack) || 3);
+      });
     });
 
     const toggleForklift = () => {
-      this.engine.set_forklift_mode(!(this.lastMetrics?.forklift_enabled ?? true));
+      this.engine.set_forklift_mode(!(this.lastMetrics?.forklift_enabled ?? false));
     };
     document.getElementById('toggleForkliftBtn')?.addEventListener('click', toggleForklift);
     document.getElementById('quickEnginePill')?.addEventListener('click', toggleForklift);
@@ -369,13 +399,14 @@ export class SimUI {
 
   public updateMetrics(m: MetricsSnapshot): void {
     this.lastMetrics = m;
+    this.threeScene.setBoxDims(m.box_l_cm, m.box_w_cm, m.box_h_cm);
 
     // Highlight active vehicle
     document.querySelectorAll<HTMLButtonElement>('.cont-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.cont === m.container.key);
     });
 
-    // Access mode buttons
+    // Access mode buttons + Informative Blocker Scenario Explainer Card
     const closedBtn = document.getElementById('accessClosedBtn');
     const tenteliBtn = document.getElementById('accessTenteliBtn');
     const openBtn = document.getElementById('accessOpenBtn');
@@ -383,57 +414,122 @@ export class SimUI {
     if (tenteliBtn) tenteliBtn.className = m.access_mode === 'tenteli' ? 'access-btn active-emerald' : 'access-btn';
     if (openBtn) openBtn.className = m.access_mode === 'open' ? 'access-btn active-amber' : 'access-btn';
 
-    // 90° Orientation buttons
+    const scenCard = document.getElementById('accessScenarioInfo');
+    if (scenCard) {
+      if (m.access_mode === 'tenteli') {
+        scenCard.className = 'scenario-info-card mode-tenteli';
+        scenCard.innerHTML =
+          '<div class="scenario-info-title">🎪 Tenteli Araç — Yandan Erişim Senaryosu</div>' +
+          '<p class="scenario-info-desc">Yan branda otomatik açılır. Arka paletin önü dolu olsa bile forklift <strong>öndeki paleti sökmeden doğrudan yandan yanaşarak</strong> ekleme/çıkarma yapar.</p>';
+      } else if (m.access_mode === 'open') {
+        scenCard.className = 'scenario-info-card mode-open';
+        scenCard.innerHTML =
+          '<div class="scenario-info-title">🚚 Açık Kasa — Serbest Yandan &amp; Üstten Erişim</div>' +
+          '<p class="scenario-info-desc">Yan duvar yoktur. Forklift her sıraya doğrudan yandan serbestçe erişir; öndeki paletler arka paleti bloke etmez.</p>';
+      } else {
+        scenCard.className = 'scenario-info-card';
+        scenCard.innerHTML =
+          '<div class="scenario-info-title">🔒 Kapalı Kasa — 3 Aşamalı Blokaj Senaryosu</div>' +
+          '<p class="scenario-info-desc">Yan duvarlar kapalıdır. Arka palete ürün eklendiğinde önde palet varsa forklift: <strong>1)</strong> Öndeki paleti dışarı alır, <strong>2)</strong> Arkaya yüklemeyi yapar, <strong>3)</strong> Öndeki paleti geri yerleştirir.</p>';
+      }
+    }
+
+    // 90° Orientation buttons (selectable on ALL vehicles!)
     const lenBtn = document.getElementById('orientLengthBtn');
     const crossBtn = document.getElementById('orientCrossBtn');
     const orientHint = document.getElementById('orientHint');
     if (lenBtn) lenBtn.className = m.orientation === 'lengthwise' ? 'access-btn active-sky' : 'access-btn';
     if (crossBtn) {
-      if (!m.can_rotate_90) {
-        crossBtn.className = 'access-btn disabled';
-      } else {
-        crossBtn.className = m.orientation === 'crosswise_90' ? 'access-btn active-emerald' : 'access-btn';
-      }
+      crossBtn.className =
+        m.orientation === 'crosswise_90'
+          ? m.can_rotate_90
+            ? 'access-btn active-emerald'
+            : 'access-btn active-amber'
+          : 'access-btn';
     }
+    const lenSub = document.getElementById('orientLengthSub');
+    const crossSub = document.getElementById('orientCrossSub');
+    if (lenSub) lenSub.textContent = `${Math.round(m.box_l_cm)} × ${Math.round(m.box_w_cm)} cm`;
+    if (crossSub) crossSub.textContent = `${Math.round(m.box_w_cm)} × ${Math.round(m.box_l_cm)} cm`;
     if (orientHint) {
       orientHint.textContent = m.can_rotate_90
-        ? `Uygun (${Math.round(m.container.width_cm)} cm)`
-        : `Dar (<240 cm)`;
+        ? `Temiz Sığar (${Math.round(m.container.width_cm)} cm)`
+        : `Dar (${Math.round(m.container.width_cm)} cm • Uyarılı)`;
     }
+
+    // Product / Box Dimension Preset highlight
+    const isStd = Math.abs(m.box_l_cm - 240) < 0.5 && Math.abs(m.box_w_cm - 90) < 0.5 && Math.abs(m.box_h_cm - 50) < 0.5;
+    const isAlt = Math.abs(m.box_l_cm - 230) < 0.5 && Math.abs(m.box_w_cm - 72) < 0.5 && Math.abs(m.box_h_cm - 40) < 0.5;
+    const stdBtn = document.getElementById('boxPresetStdBtn');
+    const altBtn = document.getElementById('boxPresetAltBtn');
+    if (stdBtn) stdBtn.className = isStd ? 'access-btn active-sky' : 'access-btn';
+    if (altBtn) altBtn.className = isAlt ? 'access-btn active-emerald' : 'access-btn';
+    const boxBadge = document.getElementById('activeBoxBadge');
+    if (boxBadge) boxBadge.textContent = `${Math.round(m.box_l_cm)}×${Math.round(m.box_w_cm)}×${Math.round(m.box_h_cm)} cm`;
 
     document.getElementById('manualBadgePill')?.classList.toggle('hidden', !m.is_manual_layout);
     document.getElementById('btnResetManualSide')?.classList.toggle('hidden', !m.is_manual_layout);
 
-    // Switches
-    const toggle200Btn = document.getElementById('toggle200cmBtn');
-    const toggle200Thumb = document.getElementById('toggle200cmThumb');
-    if (toggle200Btn && toggle200Thumb) {
-      toggle200Btn.setAttribute('aria-checked', String(m.allow_200cm));
-      toggle200Btn.className = m.allow_200cm ? 'switch-track switch-emerald' : 'switch-track';
-      toggle200Thumb.className = m.allow_200cm ? 'switch-thumb thumb-on' : 'switch-thumb';
-    }
+    // 3 / 4 / 5 Stack Mode Selector + Dynamic Heights
+    const h3 = Math.round(15 + 3 * m.box_h_cm);
+    const h4 = Math.round(15 + 4 * m.box_h_cm);
+    const h5 = Math.round(15 + 5 * m.box_h_cm);
+    const activeH = Math.round(15 + m.max_stack * m.box_h_cm);
+    const s3Sub = document.getElementById('stack3Sub');
+    const s4Sub = document.getElementById('stack4Sub');
+    const s5Sub = document.getElementById('stack5Sub');
+    if (s3Sub) s3Sub.textContent = `${h3} cm`;
+    if (s4Sub) s4Sub.textContent = `${h4} cm`;
+    if (s5Sub) s5Sub.textContent = `${h5} cm`;
+    const shBadge = document.getElementById('stackHeightBadge');
+    if (shBadge) shBadge.textContent = `${activeH} cm / ${Math.round(m.container.height_cm)} cm`;
+    document.querySelectorAll<HTMLButtonElement>('#stackModeGroup [data-stack]').forEach((btn) => {
+      const s = Number(btn.dataset.stack);
+      const isActive = s === m.max_stack;
+      const overflows = 15 + s * m.box_h_cm > m.container.height_cm;
+      btn.className = isActive
+        ? overflows
+          ? 'access-btn active-amber'
+          : s >= 4
+            ? 'access-btn active-emerald'
+            : 'access-btn active-sky'
+        : 'access-btn';
+    });
     const ruleEl = document.getElementById('stackRulePreview');
     if (ruleEl) {
-      ruleEl.innerHTML = m.allow_200cm
-        ? 'Kural: <strong class="text-emerald">4 → 1×4</strong> (215 cm)'
-        : 'Kural: <strong class="text-sky">4 → 2+2</strong> (165 cm)';
+      const warnTxt =
+        activeH > m.container.height_cm
+          ? ` <strong style="color:#f87171">(+${Math.round(activeH - m.container.height_cm)} cm tavan aşımı!)</strong>`
+          : '';
+      ruleEl.innerHTML = `Kural: <strong class="text-sky">Maks ${m.max_stack}/palet</strong> (${activeH} cm)${warnTxt}`;
     }
 
+    // Forklift switch & pill
     const fkBtn = document.getElementById('toggleForkliftBtn');
     const fkThumb = document.getElementById('toggleForkliftThumb');
     if (fkBtn && fkThumb) {
       fkBtn.setAttribute('aria-checked', String(m.forklift_enabled));
-      fkBtn.className = m.forklift_enabled ? 'switch-track switch-amber' : 'switch-track switch-cyan';
+      fkBtn.className = m.forklift_enabled ? 'switch-track switch-amber' : 'switch-track';
       fkThumb.className = m.forklift_enabled ? 'switch-thumb thumb-on' : 'switch-thumb';
     }
     const engineSub = document.getElementById('engineModeSub');
     if (engineSub) {
       engineSub.textContent = m.forklift_enabled
         ? 'Açık: Birebir Adet Taşıyan 3D Forklift'
-        : 'Kapalı: Holo-Lift Manyetik Lazer';
+        : 'Kapalı: Hızlı Yerleşim (İsteğe bağlı açılır)';
     }
     const quickEng = document.getElementById('quickEngineLabel');
-    if (quickEng) quickEng.textContent = m.forklift_enabled ? '🚜 Forklift' : '✨ Holo-Lift';
+    if (quickEng) quickEng.textContent = m.forklift_enabled ? '🚜 Forklift: AÇIK' : '🚜 Forklift: KAPALI';
+    const quickEngPill = document.getElementById('quickEnginePill');
+    if (quickEngPill) {
+      quickEngPill.className = m.forklift_enabled
+        ? 'liquid-glass quick-pill pill-amber'
+        : 'liquid-glass quick-pill pill-sky';
+    }
+
+    // Smart Interactive Live Clearance HUD & Animated Dimension Warning Pop-up
+    this.renderLiveClearanceHud(m);
+    this.renderDimensionWarnings(m);
 
     (document.getElementById('toggleDoors') as HTMLInputElement).checked = m.doors_open;
     (document.getElementById('toggleDunnage') as HTMLInputElement).checked = m.show_dunnage;
@@ -556,15 +652,205 @@ export class SimUI {
           const btn = document.createElement('button');
           btn.className = item.kind === 'overflow' ? 'adv-btn-amber' : 'adv-btn-soft';
           btn.textContent = item.action_label;
-          btn.onclick = () => {
-            if (item.action_id === 'enable_200cm') this.engine.set_200cm_mode(true);
-            else if (item.action_id === 'enable_dunnage') this.engine.set_show_dunnage(true);
-            else if (item.action_id === 'enable_crosswise') this.engine.set_orientation('crosswise_90');
-          };
+          btn.onclick = () => this.executeActionId(item.action_id!);
           card.appendChild(btn);
         }
         adv.appendChild(card);
       }
     }
+  }
+
+  private executeActionId(actionId: string): void {
+    this.dismissedWarningKey = '';
+    if (actionId === 'enable_200cm' || actionId === 'set_stack_4') {
+      this.engine.set_max_stack(4);
+    } else if (actionId === 'set_stack_3') {
+      this.engine.set_max_stack(3);
+    } else if (actionId === 'set_stack_5') {
+      this.engine.set_max_stack(5);
+    } else if (actionId === 'preset_230') {
+      this.engine.set_box_dims(230, 72, 40, 75, 'Alternatif Standart (230×72×40)');
+    } else if (actionId === 'set_lengthwise') {
+      this.engine.set_orientation('lengthwise');
+    } else if (actionId === 'enable_crosswise') {
+      this.engine.set_orientation('crosswise_90');
+    } else if (actionId === 'enable_dunnage') {
+      this.engine.set_show_dunnage(true);
+    }
+  }
+
+  private renderLiveClearanceHud(m: MetricsSnapshot): void {
+    const tag = document.getElementById('liveHudBoxTag');
+    if (tag) {
+      tag.textContent = `${Math.round(m.box_l_cm)}×${Math.round(m.box_w_cm)}×${Math.round(m.box_h_cm)} cm • ${m.max_stack}'li`;
+    }
+
+    const fbVal = document.getElementById('hudValFrontBack');
+    const fbCell = document.getElementById('hudCellFrontBack');
+    const fb = Math.round(m.clearance.front_back_cm);
+    if (fbVal) fbVal.textContent = fb < 0 ? `${fb} cm TAŞMA!` : `${fb} cm`;
+    if (fbCell) fbCell.className = fb < 0 ? 'hud-metric-cell is-danger' : 'hud-metric-cell';
+
+    const sideVal = document.getElementById('hudValSide');
+    const sideCell = document.getElementById('hudCellSide');
+    const sd = Math.round(m.clearance.side_cm);
+    if (sideVal) sideVal.textContent = sd < 0 ? `${sd} cm TAŞMA!` : `${sd} cm`;
+    if (sideCell) sideCell.className = sd < 0 ? 'hud-metric-cell is-danger' : 'hud-metric-cell';
+
+    const roofVal = document.getElementById('hudValRoof');
+    const roofCell = document.getElementById('hudCellRoof');
+    const rf = Math.round(m.clearance.roof_cm);
+    if (roofVal) roofVal.textContent = rf < 0 ? `${rf} cm TAŞMA!` : `${rf} cm`;
+    if (roofCell) {
+      roofCell.className =
+        rf < 0 ? 'hud-metric-cell is-danger' : rf < 15 ? 'hud-metric-cell is-warn' : 'hud-metric-cell';
+    }
+
+    const stVal = document.getElementById('hudValStack');
+    const stCell = document.getElementById('hudCellStack');
+    const activeH = Math.round(m.max_h_cm > 0 ? m.max_h_cm : 15 + m.max_stack * m.box_h_cm);
+    const contH = Math.round(m.container.height_cm);
+    if (stVal) stVal.textContent = `${activeH} / ${contH} cm`;
+    if (stCell) stCell.className = activeH > contH ? 'hud-metric-cell is-danger' : 'hud-metric-cell';
+  }
+
+  private renderDimensionWarnings(m: MetricsSnapshot): void {
+    const popup = document.getElementById('dimAlertPopup');
+    if (!popup) return;
+    if (!m.warnings || m.warnings.length === 0) {
+      popup.classList.add('hidden');
+      this.dismissedWarningKey = '';
+      return;
+    }
+
+    const key = m.warnings.map((w) => `${w.code}:${w.metric_text}`).join('|');
+    if (key === this.dismissedWarningKey) {
+      popup.classList.add('hidden');
+      return;
+    }
+
+    const primary = m.warnings[0];
+    popup.classList.remove('hidden', 'severity-warning');
+    if (primary.severity === 'warning') popup.classList.add('severity-warning');
+
+    // Re-trigger entry animation when warning changes
+    popup.style.animation = 'none';
+    void popup.offsetWidth;
+    popup.style.animation = '';
+
+    const titleEl = document.getElementById('dimAlertTitle');
+    const metricEl = document.getElementById('dimAlertMetric');
+    const bodyEl = document.getElementById('dimAlertBody');
+    const actionsEl = document.getElementById('dimAlertActions');
+
+    if (titleEl) {
+      titleEl.textContent =
+        m.warnings.length > 1 ? `${primary.title} (+${m.warnings.length - 1} ek uyarı)` : primary.title;
+    }
+    if (metricEl) metricEl.textContent = primary.metric_text;
+    if (bodyEl) {
+      bodyEl.innerHTML = m.warnings
+        .map((w) => `<div>• <strong>${w.title}:</strong> ${w.message}</div>`)
+        .join('');
+    }
+    if (actionsEl) {
+      actionsEl.innerHTML = '';
+      const seen = new Set<string>();
+      for (const w of m.warnings) {
+        if (w.action_label && w.action_id && !seen.has(w.action_id)) {
+          seen.add(w.action_id);
+          const btn = document.createElement('button');
+          btn.className = 'dim-alert-action-btn';
+          btn.textContent = `✓ ${w.action_label}`;
+          btn.onclick = () => this.executeActionId(w.action_id!);
+          actionsEl.appendChild(btn);
+        }
+      }
+    }
+  }
+
+  private setupBoxWizard(): void {
+    const modal = document.getElementById('boxWizardModal');
+    const nameIn = document.getElementById('wizName') as HTMLInputElement | null;
+    const lIn = document.getElementById('wizL') as HTMLInputElement | null;
+    const wIn = document.getElementById('wizW') as HTMLInputElement | null;
+    const hIn = document.getElementById('wizH') as HTMLInputElement | null;
+    const kgIn = document.getElementById('wizKg') as HTMLInputElement | null;
+    const preview = document.getElementById('wizardPreviewBox');
+
+    const updatePreview = () => {
+      if (!lIn || !wIn || !hIn || !kgIn || !preview) return;
+      const l = Math.max(40, Math.min(400, Number(lIn.value) || 240));
+      const w = Math.max(30, Math.min(260, Number(wIn.value) || 90));
+      const h = Math.max(15, Math.min(150, Number(hIn.value) || 50));
+      const kg = Math.max(20, Math.min(500, Number(kgIn.value) || 95));
+      const cont = this.lastMetrics?.container;
+      const stack = this.lastMetrics?.max_stack ?? 3;
+      const orient = this.lastMetrics?.orientation ?? 'lengthwise';
+      const pL = orient === 'crosswise_90' ? w : l;
+      const pW = orient === 'crosswise_90' ? l : w;
+      const totalH = Math.round(15 + stack * h);
+
+      if (!cont) {
+        preview.textContent = `Koli: ${l}×${w}×${h} cm • ${stack}'li istif yüksekliği: ${totalH} cm • Birim: ${kg} kg`;
+        return;
+      }
+      const nx = Math.max(1, Math.floor((cont.length_cm - 2) / pL));
+      const ny = Math.max(1, Math.floor((cont.width_cm - 2) / pW));
+      const maxPallets = nx * ny;
+      const maxEquip = maxPallets * stack;
+      const hOk = totalH <= cont.height_cm;
+      const wOk = pW <= cont.width_cm;
+      const statusHtml =
+        hOk && wOk
+          ? `<span style="color:#4ade80;font-weight:800">✓ ${cont.short} için tam uyumlu!</span>`
+          : `<span style="color:#f87171;font-weight:800">⚠ ${!hOk ? `Tavan aşımı (${totalH} > ${Math.round(cont.height_cm)} cm)` : ''} ${!wOk ? `Genişlik aşımı (${pW} > ${Math.round(cont.width_cm)} cm)` : ''}</span>`;
+      preview.innerHTML =
+        `<strong>${cont.short} Canlı Önizleme:</strong> ${nx}×${ny} = <strong>${maxPallets} palet</strong> (Maks <strong>${maxEquip} adet</strong> @ ${stack}'li istif)<br/>` +
+        `Palet Yüksekliği: <strong>${totalH} cm</strong> / Araç: ${Math.round(cont.height_cm)} cm • ${statusHtml}`;
+    };
+
+    const openWizard = () => {
+      const m = this.lastMetrics;
+      if (m && nameIn && lIn && wIn && hIn && kgIn) {
+        nameIn.value = m.product_preset_name;
+        lIn.value = String(Math.round(m.box_l_cm));
+        wIn.value = String(Math.round(m.box_w_cm));
+        hIn.value = String(Math.round(m.box_h_cm));
+        kgIn.value = String(Math.round(m.unit_kg));
+      }
+      updatePreview();
+      modal?.classList.remove('hidden');
+    };
+
+    const closeWizard = () => modal?.classList.add('hidden');
+
+    document.getElementById('btnOpenBoxWizard')?.addEventListener('click', openWizard);
+    document.getElementById('wizardCloseBtn')?.addEventListener('click', closeWizard);
+    document.getElementById('wizardCancelBtn')?.addEventListener('click', closeWizard);
+
+    [lIn, wIn, hIn, kgIn].forEach((inp) => inp?.addEventListener('input', updatePreview));
+
+    document.querySelectorAll<HTMLButtonElement>('.wiz-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (lIn) lIn.value = btn.dataset.l || '240';
+        if (wIn) wIn.value = btn.dataset.w || '90';
+        if (hIn) hIn.value = btn.dataset.h || '50';
+        if (kgIn) kgIn.value = btn.dataset.kg || '95';
+        if (nameIn) nameIn.value = btn.dataset.name || 'Özel Koli';
+        updatePreview();
+      });
+    });
+
+    document.getElementById('wizardApplyBtn')?.addEventListener('click', () => {
+      const l = Number(lIn?.value) || 240;
+      const w = Number(wIn?.value) || 90;
+      const h = Number(hIn?.value) || 50;
+      const kg = Number(kgIn?.value) || 95;
+      const name = (nameIn?.value || '').trim() || `Özel (${Math.round(l)}×${Math.round(w)}×${Math.round(h)})`;
+      this.dismissedWarningKey = '';
+      this.engine.set_box_dims(l, w, h, kg, name);
+      closeWizard();
+    });
   }
 }

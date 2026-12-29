@@ -103,6 +103,27 @@ export class WasmSimEngine {
     this.dispatch({ cmd: 'set_200cm_mode', enabled });
   }
 
+  public set_max_stack(max_stack: number): void {
+    this.dispatch({ cmd: 'set_max_stack', max_stack });
+  }
+
+  public set_box_dims(
+    l_cm: number,
+    w_cm: number,
+    h_cm: number,
+    unit_kg?: number,
+    name?: string,
+  ): void {
+    this.dispatch({
+      cmd: 'set_box_dims',
+      l_cm,
+      w_cm,
+      h_cm,
+      unit_kg: unit_kg ?? null,
+      name: name ?? null,
+    });
+  }
+
   public set_forklift_mode(enabled: boolean): void {
     this.dispatch({ cmd: 'set_forklift_mode', enabled });
   }

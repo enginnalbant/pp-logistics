@@ -64,23 +64,50 @@
               <div class="access-sub">Serbest Yan</div>
             </button>
           </div>
+          <!-- Informative Blocker Scenario Explainer Card -->
+          <div id="accessScenarioInfo" class="scenario-info-card">
+            <div class="scenario-info-title">🔒 Kapalı Kasa Blokaj Mantığı</div>
+            <p class="scenario-info-desc">
+              Arka palete ürün eklendiğinde önde başka palet varsa forklift <strong>1)</strong> öndeki paleti dışarı çıkarır,
+              <strong>2)</strong> arka palete yüklemeyi yapar, <strong>3)</strong> öndeki paleti geri yerleştirir.
+            </p>
+          </div>
         </div>
 
         <div class="divider-top">
           <div class="row-between" style="margin-bottom:6px">
             <span class="sub-caption" style="margin:0">Palet Yönü (90° Çevirme)</span>
-            <span id="orientHint" class="mini-muted">Genişlik ≥ 240cm</span>
+            <span id="orientHint" class="mini-muted">Tüm Araçlarda Aktif</span>
           </div>
           <div class="grid-2">
             <button id="orientLengthBtn" class="access-btn active-sky">
               ↕ Boyuna
-              <div class="access-sub">240 × 90 cm</div>
+              <div id="orientLengthSub" class="access-sub">240 × 90 cm</div>
             </button>
             <button id="orientCrossBtn" class="access-btn">
               ↔ Enine 90°
-              <div class="access-sub">90 × 240 cm</div>
+              <div id="orientCrossSub" class="access-sub">90 × 240 cm</div>
             </button>
           </div>
+        </div>
+
+        <!-- Product / Box Dimension Standards + Wizard -->
+        <div class="divider-top">
+          <div class="row-between" style="margin-bottom:6px">
+            <span class="sub-caption" style="margin:0">Koli / Paket Ölçü Standardı</span>
+            <span id="activeBoxBadge" class="mini-muted">240×90×50 cm</span>
+          </div>
+          <div class="grid-2" style="margin-bottom:6px">
+            <button id="boxPresetStdBtn" class="access-btn active-sky">
+              📦 Standart
+              <div class="access-sub">240×90×50 cm</div>
+            </button>
+            <button id="boxPresetAltBtn" class="access-btn">
+              ✨ Alternatif
+              <div class="access-sub">230×72×40 cm</div>
+            </button>
+          </div>
+          <button id="btnOpenBoxWizard" class="btn-wizard">🧙 Özel Koli / Paket Sihirbazı</button>
         </div>
       </section>
 
@@ -124,29 +151,43 @@
             </button>
             <button id="btnClear" class="btn-clear">Temizle (0)</button>
           </div>
-          <button id="btnDemoBlocker" class="btn-demo">⚡ Blokaj Senaryosunu Test Et</button>
+          <button id="btnDemoBlocker" class="btn-demo" title="Öndeki palet varken arka palete ürün ekleme senaryosunu forklift ile canlı gösterir">
+            ⚡ Blokaj Senaryosunu Canlandır (Demo)
+          </button>
         </div>
       </section>
 
-      <!-- 3. 200 cm İstif & Forklift Motoru -->
+      <!-- 3. İstif Modu (3'lü / 4'lü / 5'li) & Forklift Motoru -->
       <section class="liquid-card card-section">
-        <div class="toggle-row divider-bottom">
-          <div>
-            <div class="toggle-title">200 cm (4'lü İstif) Modu</div>
-            <p id="stackRulePreview" class="toggle-sub">Kural: <strong class="text-sky">4 → 2+2</strong> (165 cm)</p>
+        <div class="divider-bottom" style="padding-bottom:10px;margin-bottom:10px">
+          <div class="row-between" style="margin-bottom:6px">
+            <div class="toggle-title">İstif Kat Sayısı (3 / 4 / 5)</div>
+            <span id="stackHeightBadge" class="mini-muted">165 cm</span>
           </div>
-          <button id="toggle200cmBtn" role="switch" aria-checked="false" class="switch-track">
-            <div id="toggle200cmThumb" class="switch-thumb"></div>
-          </button>
+          <div class="grid-3" id="stackModeGroup">
+            <button id="stack3Btn" data-stack="3" class="access-btn active-sky">
+              3'lü İstif
+              <div id="stack3Sub" class="access-sub">165 cm</div>
+            </button>
+            <button id="stack4Btn" data-stack="4" class="access-btn">
+              4'lü İstif
+              <div id="stack4Sub" class="access-sub">215 cm</div>
+            </button>
+            <button id="stack5Btn" data-stack="5" class="access-btn">
+              5'li İstif
+              <div id="stack5Sub" class="access-sub">265 cm</div>
+            </button>
+          </div>
+          <p id="stackRulePreview" class="toggle-sub" style="margin-top:6px">Kural: <strong class="text-sky">Maks 3/palet</strong> (165 cm)</p>
         </div>
 
         <div class="toggle-row divider-bottom">
           <div>
             <div class="toggle-title text-amber">🚜 Forklift Animasyonu</div>
-            <p id="engineModeSub" class="toggle-sub">Açık: Birebir Adet Taşıyan 3D Forklift</p>
+            <p id="engineModeSub" class="toggle-sub">Kapalı: Hızlı Yerleşim (İsteğe bağlı açılır)</p>
           </div>
-          <button id="toggleForkliftBtn" role="switch" aria-checked="true" class="switch-track switch-amber">
-            <div id="toggleForkliftThumb" class="switch-thumb thumb-on"></div>
+          <button id="toggleForkliftBtn" role="switch" aria-checked="false" class="switch-track">
+            <div id="toggleForkliftThumb" class="switch-thumb"></div>
           </button>
         </div>
 
@@ -217,6 +258,48 @@
       <span id="toastMsg">Optimizasyon Tamamlandı</span>
     </div>
 
+    <!-- Animated Dimension Warning Pop-up (Height / Width / Door / Weight Overflow) -->
+    <div id="dimAlertPopup" class="dim-alert-popup hidden" role="alert">
+      <div class="dim-alert-header">
+        <span class="dim-alert-icon">⚠️</span>
+        <div class="dim-alert-titles">
+          <div id="dimAlertTitle" class="dim-alert-title">Ölçü Uyarısı</div>
+          <div id="dimAlertMetric" class="dim-alert-metric"></div>
+        </div>
+        <button id="dimAlertCloseBtn" class="dim-alert-close" title="Kapat">✕</button>
+      </div>
+      <div id="dimAlertBody" class="dim-alert-body"></div>
+      <div id="dimAlertActions" class="dim-alert-actions"></div>
+    </div>
+
+    <!-- Smart Interactive Live Measurements & Remaining Clearances HUD -->
+    <div id="liveClearanceHud" class="liquid-glass live-clearance-hud">
+      <div class="hud-clearance-head" id="liveClearanceToggle" title="Ölçü şeridini genişlet / daralt">
+        <span class="hud-clearance-dot"></span>
+        <span class="hud-clearance-title">📐 Canlı Ölçü &amp; Kalan Boşluklar</span>
+        <span id="liveHudBoxTag" class="hud-clearance-tag">240×90×50 cm</span>
+        <span id="liveHudChevron" class="hud-clearance-chev">▾</span>
+      </div>
+      <div id="liveClearanceBody" class="hud-clearance-grid">
+        <div class="hud-metric-cell" id="hudCellFrontBack">
+          <span class="hud-m-lbl">Ön-Arka Boşluk</span>
+          <strong id="hudValFrontBack" class="hud-m-val">110 cm</strong>
+        </div>
+        <div class="hud-metric-cell" id="hudCellSide">
+          <span class="hud-m-lbl">Sol Yan Boşluk</span>
+          <strong id="hudValSide" class="hud-m-val">55 cm</strong>
+        </div>
+        <div class="hud-metric-cell" id="hudCellRoof">
+          <span class="hud-m-lbl">Tavan Boşluğu</span>
+          <strong id="hudValRoof" class="hud-m-val">74 cm</strong>
+        </div>
+        <div class="hud-metric-cell" id="hudCellStack">
+          <span class="hud-m-lbl">Yığın / Araç Yük.</span>
+          <strong id="hudValStack" class="hud-m-val">165 / 239 cm</strong>
+        </div>
+      </div>
+    </div>
+
     <div id="hoverTooltip" class="liquid-glass floating-tooltip"></div>
     <div id="dragTooltip" class="liquid-glass floating-tooltip tooltip-drag"></div>
 
@@ -240,8 +323,8 @@
         <button id="quickDragPill" class="liquid-glass quick-pill pill-emerald">
           <span>✋ Manuel Taşıma: AÇIK</span>
         </button>
-        <button id="quickEnginePill" class="liquid-glass quick-pill pill-amber">
-          <span id="quickEngineLabel">🚜 Forklift</span>
+        <button id="quickEnginePill" class="liquid-glass quick-pill pill-sky">
+          <span id="quickEngineLabel">🚜 Forklift: KAPALI</span>
         </button>
         <button id="quickAudioPill" class="liquid-glass quick-pill pill-sky" title="Ses Efektleri">🔊</button>
       </div>
@@ -464,6 +547,66 @@
       </div>
     </div>
     <iframe id="reportPreviewFrame" class="report-iframe" title="İnteraktif Yükleme Raporu"></iframe>
+  </div>
+
+  <!-- PRODUCT / BOX DIMENSION CREATOR WIZARD MODAL -->
+  <div id="boxWizardModal" class="wizard-modal hidden" role="dialog" aria-modal="true" aria-labelledby="wizardTitle">
+    <div class="wizard-card liquid-glass">
+      <div class="wizard-header">
+        <div>
+          <h3 id="wizardTitle" class="wizard-title">🧙 Ürün / Koli Oluşturma Sihirbazı</h3>
+          <p class="wizard-sub">Hazır bir ölçü standardı seçin veya özel paket ölçülerinizi girin</p>
+        </div>
+        <button id="wizardCloseBtn" class="dim-alert-close" title="Kapat">✕</button>
+      </div>
+
+      <div class="wizard-presets">
+        <button type="button" class="wiz-preset-btn" data-l="240" data-w="90" data-h="50" data-kg="95" data-name="Standart Pilates (240×90×50)">
+          <strong>📦 Standart Pilates</strong>
+          <span>240 × 90 × 50 cm • 95 kg</span>
+        </button>
+        <button type="button" class="wiz-preset-btn" data-l="230" data-w="72" data-h="40" data-kg="75" data-name="Alternatif Standart (230×72×40)">
+          <strong>✨ Alternatif Standart</strong>
+          <span>230 × 72 × 40 cm • 75 kg</span>
+        </button>
+        <button type="button" class="wiz-preset-btn" data-l="120" data-w="80" data-h="45" data-kg="45" data-name="Euro Palet Koli (120×80×45)">
+          <strong>🇪🇺 Euro Koli</strong>
+          <span>120 × 80 × 45 cm • 45 kg</span>
+        </button>
+      </div>
+
+      <div class="wizard-form-grid">
+        <label class="wiz-field span-2">
+          <span>Paket / Ürün Adı</span>
+          <input id="wizName" type="text" value="Standart Pilates (240×90×50)" maxlength="42" />
+        </label>
+        <label class="wiz-field">
+          <span>Uzunluk (U, cm)</span>
+          <input id="wizL" type="number" min="40" max="400" step="1" value="240" />
+        </label>
+        <label class="wiz-field">
+          <span>Genişlik (G, cm)</span>
+          <input id="wizW" type="number" min="30" max="260" step="1" value="90" />
+        </label>
+        <label class="wiz-field">
+          <span>Yükseklik (Y, cm)</span>
+          <input id="wizH" type="number" min="15" max="150" step="1" value="50" />
+        </label>
+        <label class="wiz-field">
+          <span>Birim Ağırlık (kg)</span>
+          <input id="wizKg" type="number" min="20" max="500" step="1" value="95" />
+        </label>
+      </div>
+
+      <div id="wizardPreviewBox" class="wizard-preview-box">
+        Canlı hesaplama hazırlanıyor...
+      </div>
+
+      <div class="wizard-footer">
+        <button id="wizardCancelBtn" class="modal-btn">Vazgeç</button>
+        <button id="wizardApplyBtn" class="modal-btn modal-btn-gold">✓ Ölçüyü Simülasyona Uygula</button>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="/src/main.ts"></script>

@@ -81,9 +81,13 @@ impl PalletOrientation {
     }
 
     pub fn footprint_cm(&self) -> (f64, f64) {
+        self.footprint_cm_for(PALLET_L_CM, PALLET_W_CM)
+    }
+
+    pub fn footprint_cm_for(&self, pallet_l_cm: f64, pallet_w_cm: f64) -> (f64, f64) {
         match self {
-            Self::Lengthwise => (PALLET_L_CM, PALLET_W_CM),
-            Self::Crosswise90 => (PALLET_W_CM, PALLET_L_CM),
+            Self::Lengthwise => (pallet_l_cm, pallet_w_cm),
+            Self::Crosswise90 => (pallet_w_cm, pallet_l_cm),
         }
     }
 }

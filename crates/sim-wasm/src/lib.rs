@@ -20,6 +20,14 @@ enum SimCommand {
     SetAccessMode { mode: String },
     SetOrientation { orientation: String },
     Set200cmMode { enabled: bool },
+    SetMaxStack { max_stack: usize },
+    SetBoxDims {
+        l_cm: f64,
+        w_cm: f64,
+        h_cm: f64,
+        unit_kg: Option<f64>,
+        name: Option<String>,
+    },
     SetForkliftMode { enabled: bool },
     SetDoorsOpen { open: bool },
     SetShowDunnage { show: bool },
@@ -149,6 +157,20 @@ pub extern "C" fn sim_dispatch(len: u32) -> u32 {
         }
         SimCommand::Set200cmMode { enabled } => {
             eng.set_200cm_mode(enabled);
+            "null".to_string()
+        }
+        SimCommand::SetMaxStack { max_stack } => {
+            eng.set_max_stack(max_stack);
+            "null".to_string()
+        }
+        SimCommand::SetBoxDims {
+            l_cm,
+            w_cm,
+            h_cm,
+            unit_kg,
+            name,
+        } => {
+            eng.set_box_dims(l_cm, w_cm, h_cm, unit_kg, name);
             "null".to_string()
         }
         SimCommand::SetForkliftMode { enabled } => {

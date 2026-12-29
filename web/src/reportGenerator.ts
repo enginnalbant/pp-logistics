@@ -14,8 +14,9 @@ function getLayoutStats(m: MetricsSnapshot) {
   const H = Math.round(m.container.height_cm);
   const pL = Math.round(m.pallet_l_cm);
   const pW = Math.round(m.pallet_w_cm);
-  const maxPerPallet = m.allow_200cm ? 4 : 3;
-  const maxStackH = m.allow_200cm ? 200 : 150;
+  const maxPerPallet = m.max_stack || (m.allow_200cm ? 4 : 3);
+  const boxH = Math.round(m.box_h_cm || 50);
+  const maxStackH = maxPerPallet * boxH;
   const maxTotalH = maxStackH + 15; // +15 cm pallet height
   const cols = Math.max(1, Math.floor(L / Math.max(1, pL)));
   const rows = Math.max(1, Math.floor(W / Math.max(1, pW)));

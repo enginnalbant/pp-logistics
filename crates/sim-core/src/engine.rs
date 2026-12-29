@@ -9,13 +9,13 @@ use crate::choreography::{
     ease_in_out_cubic, ease_in_out_sine,
 };
 use crate::constants::{
-    AccessMode, BOX_H_CM, ContainerKey, ContainerSpec, MAX_PALLET_TARE_KG, MAX_QTY, MAX_UNIT_KG,
-    MIN_PALLET_TARE_KG, MIN_UNIT_KG, PALLET_H_CM, PalletOrientation,
+    AccessMode, BOX_H_CM, BOX_L_CM, BOX_W_CM, ContainerKey, ContainerSpec, MAX_PALLET_TARE_KG,
+    MAX_QTY, MAX_UNIT_KG, MIN_PALLET_TARE_KG, MIN_UNIT_KG, PALLET_H_CM, PalletOrientation,
 };
 use crate::metrics::{MetricsSnapshot, compute_metrics, format_loading_plan};
 use crate::packing::{
-    can_rotate_90, distribute_items, get_blocking_slots, get_forklift_park_x,
-    get_slots_for_container, get_staging_slot_pos, grid_dims,
+    distribute_items, get_blocking_slots, get_forklift_park_x, get_slots_for_container,
+    get_staging_slot_pos, grid_dims,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -32,6 +32,11 @@ pub struct SimEngine {
     pub container_key: ContainerKey,
     pub access_mode: AccessMode,
     pub orientation: PalletOrientation,
+    pub box_l_cm: f64,
+    pub box_w_cm: f64,
+    pub box_h_cm: f64,
+    pub product_preset_name: String,
+    pub max_stack: usize,
     pub qty: usize,
     pub unit_kg: f64,
     pub pallet_tare_kg: f64,
@@ -78,17 +83,22 @@ impl SimEngine {
     pub fn new() -> Self {
         let key = ContainerKey::Dc20;
         let orient = PalletOrientation::Lengthwise;
-        let (_, _, max_pallets) = grid_dims(key, orient);
+        let (_, _, max_pallets) = grid_dims(key, orient, BOX_L_CM, BOX_W_CM);
         let park_x = get_forklift_park_x(key);
         let mut engine = Self {
             container_key: key,
             access_mode: AccessMode::Closed,
             orientation: orient,
+            box_l_cm: BOX_L_CM,
+            box_w_cm: BOX_W_CM,
+            box_h_cm: BOX_H_CM,
+            product_preset_name: "Standart Pilates (240×90×50)".to_string(),
+            max_stack: 3,
             qty: 6,
             unit_kg: 95.0,
             pallet_tare_kg: 25.0,
             allow_200cm: false,
-            forklift_enabled: true,
+            forklift_enabled: false,
             is_manual_layout: false,
             slot_contents: vec![0; max_pallets],
             overflow_stacks: Vec::new(),
@@ -106,7 +116,7 @@ impl SimEngine {
                 inner_mast_y: 0.0,
                 wheel_angle: 0.0,
                 beacon_intensity: 0.25,
-                visible: true,
+                visible: false,
                 active: false,
                 payload: None,
             },
@@ -166,7 +176,7 @@ impl SimEngine {
         self.staged_pallets.clear();
         self.holo_beam = None;
         self.forklift.payload = None;
-        let slots = get_slots_for_container(self.container_key, self.orientation);
+        let slots = get_slots_for_container(self.container_key, self.orientation, self.box_l_cm, self.box_w_cm);
         self.live_pallets = slots
             .iter()
             .enumerate()
@@ -193,12 +203,16 @@ impl SimEngine {
             self.container_key,
             self.access_mode,
             self.orientation,
+            self.box_l_cm,
+            self.box_w_cm,
+            self.box_h_cm,
+            &self.product_preset_name,
+            self.max_stack,
             &self.slot_contents,
             &self.overflow_stacks,
             self.qty,
             self.unit_kg,
             self.pallet_tare_kg,
-            self.allow_200cm,
             self.forklift_enabled,
             self.is_manual_layout,
             self.selected_slot_idx,
@@ -230,8 +244,8 @@ impl SimEngine {
 
     pub fn apply_quantity_change(&mut self, new_qty: i32, incremental: bool) {
         let clamped = new_qty.clamp(0, MAX_QTY as i32) as usize;
-        let (_, _, max_pallets) = grid_dims(self.container_key, self.orientation);
-        let stacks = distribute_items(clamped, self.allow_200cm);
+        let (_, _, max_pallets) = grid_dims(self.container_key, self.orientation, self.box_l_cm, self.box_w_cm);
+        let stacks = distribute_items(clamped, self.max_stack);
 
         self.cancel_active_jobs();
 
@@ -279,7 +293,7 @@ impl SimEngine {
     }
 
     fn enqueue_full_optimize(&mut self) {
-        let (_, _, max_pallets) = grid_dims(self.container_key, self.orientation);
+        let (_, _, max_pallets) = grid_dims(self.container_key, self.orientation, self.box_l_cm, self.box_w_cm);
         self.live_pallets = vec![None; max_pallets];
         self.staged_pallets.clear();
         self.park_forklift_immediate();
@@ -324,7 +338,7 @@ impl SimEngine {
         target_slot_idx: usize,
         new_box_count: usize,
     ) {
-        let slots = get_slots_for_container(self.container_key, self.orientation);
+        let slots = get_slots_for_container(self.container_key, self.orientation, self.box_l_cm, self.box_w_cm);
         let Some(target) = slots.get(target_slot_idx).cloned() else {
             return;
         };
@@ -366,7 +380,14 @@ impl SimEngine {
         self.queue.push_back(ChoreoStep::EnsureAccessOpen { dur: 0.5 });
 
         let blockers =
-            get_blocking_slots(self.container_key, self.orientation, shadow_live, target_slot_idx);
+            get_blocking_slots(
+                self.container_key,
+                self.orientation,
+                self.box_l_cm,
+                self.box_w_cm,
+                shadow_live,
+                target_slot_idx,
+            );
         let park_x = get_forklift_park_x(self.container_key);
         let w_m = cont.width_cm / 100.0;
 
@@ -405,12 +426,12 @@ impl SimEngine {
                 if old_count == 0 {
                     0.04
                 } else {
-                    (PALLET_H_CM + (old_count as f64) * BOX_H_CM) / 100.0
+                    (PALLET_H_CM + (old_count as f64) * self.box_h_cm) / 100.0
                 }
             } else if new_box_count == 0 {
                 0.04
             } else {
-                (PALLET_H_CM + (new_box_count as f64) * BOX_H_CM) / 100.0
+                (PALLET_H_CM + (new_box_count as f64) * self.box_h_cm) / 100.0
             };
 
             // Carry EXACT delta boxes if adding; drive in empty if removing!
@@ -558,7 +579,13 @@ impl SimEngine {
         if !blockers.is_empty() && !self.access_mode.has_side_access() {
             for (i, blk) in blockers.iter().enumerate() {
                 let box_cnt = shadow_live[blk.slot_idx];
-                let stage_pos = get_staging_slot_pos(self.container_key, self.orientation, i);
+                let stage_pos = get_staging_slot_pos(
+                    self.container_key,
+                    self.orientation,
+                    self.box_l_cm,
+                    self.box_w_cm,
+                    i,
+                );
                 let stage_id = self.next_stage_id;
                 self.next_stage_id += 1;
 
@@ -632,7 +659,7 @@ impl SimEngine {
             let seat_y = if old_count == 0 {
                 0.04
             } else {
-                (PALLET_H_CM + (old_count as f64) * BOX_H_CM) / 100.0
+                (PALLET_H_CM + (old_count as f64) * self.box_h_cm) / 100.0
             };
             let payload_kind = if old_count == 0 {
                 PayloadKind::Pallet
@@ -702,7 +729,7 @@ impl SimEngine {
             let pick_y = if new_box_count == 0 {
                 0.04
             } else {
-                (PALLET_H_CM + (new_box_count as f64) * BOX_H_CM) / 100.0
+                (PALLET_H_CM + (new_box_count as f64) * self.box_h_cm) / 100.0
             };
             let payload_kind = if new_box_count == 0 {
                 PayloadKind::Pallet
@@ -844,7 +871,8 @@ impl SimEngine {
 
     pub fn run_blocker_demo(&mut self) {
         self.cancel_active_jobs();
-        let (nx, ny, max_pallets) = grid_dims(self.container_key, self.orientation);
+        let (nx, ny, max_pallets) = grid_dims(self.container_key, self.orientation, self.box_l_cm, self.box_w_cm);
+        self.max_stack = self.max_stack.max(4);
         self.allow_200cm = true;
         self.forklift_enabled = true;
 
@@ -912,7 +940,7 @@ impl SimEngine {
         self.is_manual_layout = true;
         self.ui_dirty = true;
 
-        let slots = get_slots_for_container(self.container_key, self.orientation);
+        let slots = get_slots_for_container(self.container_key, self.orientation, self.box_l_cm, self.box_w_cm);
         let s_from = &slots[from_idx];
         let s_to = &slots[to_idx];
 
@@ -960,9 +988,6 @@ impl SimEngine {
         };
         self.container_key = key;
         self.access_mode = key.spec().default_access;
-        if self.orientation == PalletOrientation::Crosswise90 && !can_rotate_90(key) {
-            self.orientation = PalletOrientation::Lengthwise;
-        }
         self.door_open_frac = if self.doors_open { 1.0 } else { 0.0 };
         self.curtain_open_frac = if self.access_mode == AccessMode::Tenteli && self.doors_open {
             1.0
@@ -990,9 +1015,9 @@ impl SimEngine {
         self.container_rebuilt = true;
         self.ui_dirty = true;
         let (icon, msg) = match mode {
-            AccessMode::Tenteli => ("🎪", "Tenteli Araç (Yandan Perde Açılır) Aktif"),
-            AccessMode::Open => ("🚚", "Açık Kasa (Yandan & Üstten Erişim) Aktif"),
-            AccessMode::Closed => ("🔒", "Kapalı Kasa (Arkadan Erişim) Aktif"),
+            AccessMode::Tenteli => ("🎪", "Tenteli Araç: Yan perde açılır, öndeki palet sökülmeden yandan yüklenir."),
+            AccessMode::Open => ("🚚", "Açık Kasa: Yan duvar yok, tüm paletlere yandan/üstten direkt erişim."),
+            AccessMode::Closed => ("🔒", "Kapalı Kasa: Arka kapıdan yükleme; blokajda öndeki palet çıkarılıp geri takılır."),
         };
         self.pending_toasts.push(ToastEvent {
             icon: icon.to_string(),
@@ -1004,32 +1029,74 @@ impl SimEngine {
         let Some(orient) = PalletOrientation::from_str_orient(orient_str) else {
             return;
         };
-        if orient == PalletOrientation::Crosswise90 && !can_rotate_90(self.container_key) {
-            self.pending_toasts.push(ToastEvent {
-                icon: "⚠".to_string(),
-                message: format!(
-                    "{} iç genişliği ({:.0} cm) < 240 cm — 90° çevrilemez.",
-                    self.container_key.spec().short,
-                    self.container_key.spec().width_cm
-                ),
-            });
-            return;
-        }
         self.orientation = orient;
         self.container_rebuilt = true;
         self.apply_quantity_change(self.qty as i32, false);
         self.pending_toasts.push(ToastEvent {
             icon: "🔄".to_string(),
             message: match orient {
-                PalletOrientation::Lengthwise => "Palet Yönü: Boyuna (240×90 cm)".to_string(),
-                PalletOrientation::Crosswise90 => "Palet Yönü: Enine 90° (90×240 cm)".to_string(),
+                PalletOrientation::Lengthwise => {
+                    format!("Palet Yönü: Boyuna ({:.0}×{:.0} cm)", self.box_l_cm, self.box_w_cm)
+                }
+                PalletOrientation::Crosswise90 => {
+                    format!("Palet Yönü: Enine 90° ({:.0}×{:.0} cm)", self.box_w_cm, self.box_l_cm)
+                }
             },
         });
     }
 
     pub fn set_200cm_mode(&mut self, enabled: bool) {
-        self.allow_200cm = enabled;
+        self.set_max_stack(if enabled { 4 } else { 3 });
+    }
+
+    pub fn set_max_stack(&mut self, max_stack: usize) {
+        let clamped = max_stack.clamp(1, 5);
+        self.max_stack = clamped;
+        self.allow_200cm = clamped >= 4;
         self.apply_quantity_change(self.qty as i32, false);
+        let stack_h = PALLET_H_CM + (clamped as f64) * self.box_h_cm;
+        self.pending_toasts.push(ToastEvent {
+            icon: "📦".to_string(),
+            message: format!("{}'li İstif Modu aktif (Palet yüksekliği: {:.0} cm)", clamped, stack_h),
+        });
+    }
+
+    pub fn set_box_dims(
+        &mut self,
+        l_cm: f64,
+        w_cm: f64,
+        h_cm: f64,
+        unit_kg: Option<f64>,
+        name: Option<String>,
+    ) {
+        if l_cm.is_finite() {
+            self.box_l_cm = l_cm.clamp(40.0, 400.0);
+        }
+        if w_cm.is_finite() {
+            self.box_w_cm = w_cm.clamp(30.0, 260.0);
+        }
+        if h_cm.is_finite() {
+            self.box_h_cm = h_cm.clamp(15.0, 150.0);
+        }
+        if let Some(kg) = unit_kg {
+            if kg.is_finite() {
+                self.unit_kg = kg.clamp(MIN_UNIT_KG, MAX_UNIT_KG);
+            }
+        }
+        if let Some(n) = name {
+            if !n.trim().is_empty() {
+                self.product_preset_name = n.trim().to_string();
+            }
+        }
+        self.container_rebuilt = true;
+        self.apply_quantity_change(self.qty as i32, false);
+        self.pending_toasts.push(ToastEvent {
+            icon: "📐".to_string(),
+            message: format!(
+                "Koli ölçüsü güncellendi: {:.0}×{:.0}×{:.0} cm ({})",
+                self.box_l_cm, self.box_w_cm, self.box_h_cm, self.product_preset_name
+            ),
+        });
     }
 
     pub fn set_forklift_mode(&mut self, enabled: bool) {
@@ -1089,7 +1156,7 @@ impl SimEngine {
             self.ui_dirty = true;
             return None;
         }
-        let slots = get_slots_for_container(self.container_key, self.orientation);
+        let slots = get_slots_for_container(self.container_key, self.orientation, self.box_l_cm, self.box_w_cm);
         if let Some(s) = slots.get(slot_idx as usize) {
             self.selected_slot_idx = slot_idx;
             self.ui_dirty = true;
@@ -1407,7 +1474,7 @@ impl SimEngine {
                         p.y = 0.85 * (1.0 - e);
                     }
                     let scan_y =
-                        0.08 + ((PALLET_H_CM + (new_count as f64) * BOX_H_CM) / 100.0) * e;
+                        0.08 + ((PALLET_H_CM + (new_count as f64) * self.box_h_cm) / 100.0) * e;
                     self.holo_beam = Some(HoloBeamVisual {
                         x,
                         z,
@@ -1460,7 +1527,7 @@ impl SimEngine {
                 has_to,
                 dur,
             } => {
-                let slots = get_slots_for_container(self.container_key, self.orientation);
+                let slots = get_slots_for_container(self.container_key, self.orientation, self.box_l_cm, self.box_w_cm);
                 let s_from = &slots[from_idx];
                 let s_to = &slots[to_idx];
                 let step_dt = (*remaining_dt).min((dur - active.age).max(0.0));
@@ -1548,6 +1615,8 @@ mod tests {
     #[test]
     fn test_delta_carry_exact_add_and_remove() {
         let mut engine = SimEngine::new();
+        assert!(!engine.forklift_enabled); // Default forklift animation is OFF
+        engine.set_forklift_mode(true);
         // Start with 1 item in slot 0
         engine.apply_quantity_change(1, false);
         tick_until_idle(&mut engine);
@@ -1575,10 +1644,19 @@ mod tests {
         assert_eq!(engine.orientation, PalletOrientation::Crosswise90);
         assert_eq!(engine.metrics().max_pallets, 15);
 
-        // Switching to narrow 20dc resets orientation to lengthwise automatically
+        // 90° rotation stays selectable on 20'DC and surfaces a width warning for 240cm
         engine.select_container("20dc");
-        assert_eq!(engine.orientation, PalletOrientation::Lengthwise);
-        assert!(!engine.metrics().can_rotate_90);
+        assert_eq!(engine.orientation, PalletOrientation::Crosswise90);
+        assert!(engine.metrics().warnings.iter().any(|w| w.code == "width_overflow"));
+
+        // Switching to 230x72x40cm alternative standard fits 20'DC cleanly in 90° mode + 5-stack!
+        engine.set_box_dims(230.0, 72.0, 40.0, Some(75.0), Some("Alternatif 230×72×40".to_string()));
+        engine.set_max_stack(5);
+        let m = engine.metrics();
+        assert_eq!(m.max_stack, 5);
+        assert_eq!(m.max_pallets, 8);
+        assert!(!m.warnings.iter().any(|w| w.code == "width_overflow"));
+        assert!(!m.warnings.iter().any(|w| w.code == "height_overflow"));
     }
 
     #[test]

@@ -106,6 +106,16 @@ export interface AdvisoryItem {
   action_id: string | null;
 }
 
+export interface DimensionWarning {
+  code: string;
+  severity: 'critical' | 'warning';
+  title: string;
+  message: string;
+  metric_text: string;
+  action_label: string | null;
+  action_id: string | null;
+}
+
 export interface MetricsSnapshot {
   container: ContainerSpec;
   access_mode: AccessMode;
@@ -114,6 +124,11 @@ export interface MetricsSnapshot {
   nx: number;
   ny: number;
   max_pallets: number;
+  box_l_cm: number;
+  box_w_cm: number;
+  box_h_cm: number;
+  product_preset_name: string;
+  max_stack: number;
   pallet_l_cm: number;
   pallet_w_cm: number;
   slots: SlotDef[];
@@ -141,6 +156,7 @@ export interface MetricsSnapshot {
   clearance: ClearanceMetrics;
   loading_steps: LoadingStepInstruction[];
   advisories: AdvisoryItem[];
+  warnings: DimensionWarning[];
   allow_200cm: boolean;
   forklift_enabled: boolean;
   is_manual_layout: boolean;

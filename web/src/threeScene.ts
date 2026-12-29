@@ -349,6 +349,31 @@ export class ThreeSceneManager {
     this.renderer.setSize(w, h, false);
   }
 
+  public setBoxDims(lCm: number, wCm: number, hCm: number): void {
+    if (
+      Math.abs(FIXED.BOX_L - lCm) < 0.01 &&
+      Math.abs(FIXED.BOX_W - wCm) < 0.01 &&
+      Math.abs(FIXED.BOX_H - hCm) < 0.01
+    ) {
+      return;
+    }
+    FIXED.BOX_L = lCm;
+    FIXED.BOX_W = wCm;
+    FIXED.BOX_H = hCm;
+    FIXED.PALLET_L = lCm;
+    FIXED.PALLET_W = wCm;
+    // Clear cached pallet/staged/forklift meshes so they recreate with new dimensions
+    for (const rec of this.liveMap.values()) {
+      this.cargoGroup.remove(rec.group);
+    }
+    this.liveMap.clear();
+    for (const rec of this.stagedMap.values()) {
+      this.stagedGroup.remove(rec.group);
+    }
+    this.stagedMap.clear();
+    this.lastPayloadKey = '';
+  }
+
   public rebuildContainer(
     cont: ContainerSpec,
     accessMode: AccessMode,
