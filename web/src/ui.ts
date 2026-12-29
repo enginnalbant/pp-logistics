@@ -125,10 +125,7 @@ export class SimUI {
     const leftSb = document.getElementById('leftSidebar')!;
     const rightPn = document.getElementById('rightPanel')!;
 
-    document.getElementById('mobileLeftBtn')?.addEventListener('click', () => leftSb.classList.add('drawer-open'));
-    document.getElementById('closeLeftBtn')?.addEventListener('click', () => leftSb.classList.remove('drawer-open'));
-    document.getElementById('mobileRightBtn')?.addEventListener('click', () => rightPn.classList.add('drawer-open'));
-    document.getElementById('closeRightBtn')?.addEventListener('click', () => rightPn.classList.remove('drawer-open'));
+    this.setupMobileExperience(leftSb, rightPn);
 
     document.getElementById('desktopRightToggle')?.addEventListener('click', () => {
       this.rightPanelOpen = !this.rightPanelOpen;
@@ -666,6 +663,15 @@ export class SimUI {
       capText.textContent = `${m.inside_boxes}/${m.max_equip} • ${m.occupied.length}/${m.max_pallets} palet (%${capPct})`;
     }
 
+    // Sync Mobile-Only Header & Thumb-Zone Quick Quantity Bar
+    setText(
+      'mobHeaderSub',
+      `${m.container.short} • ${Math.round(m.box_l_cm)}×${Math.round(m.box_w_cm)}×${Math.round(m.box_h_cm)}`,
+    );
+    setText('mobGradeChip', m.grade);
+    setText('mobQtyVal', String(m.qty));
+    setText('mobQtySub', `${m.occupied.length}/${m.max_pallets} palet • %${capPct}`);
+
     // Sync Progressive-Disclosure Accordion Header Pills
     setText('accForkliftPill', m.forklift_enabled ? 'Açık • 3D' : 'Kapalı');
     setText(
@@ -998,6 +1004,128 @@ export class SimUI {
           this.pixiMap.sync(this.lastMetrics, Boolean(this.lastFrame?.is_busy));
         }
       });
+    });
+  }
+
+  private setupMobileExperience(leftSb: HTMLElement, rightPn: HTMLElement): void {
+    const backdrop = document.getElementById('mobileSheetBackdrop');
+    let lastIsMobile: boolean | null = null;
+
+    const applyMobileDetection = () => {
+      const w = window.innerWidth;
+      const coarse =
+        typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+      const mobileUa = /Android|iPhone|iPod|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent);
+      // Activate dedicated Mobile UI automatically ONLY on mobile devices / phone viewports
+      const isMobile = w <= 900 || (w <= 1024 && (coarse || mobileUa));
+
+      document.documentElement.classList.toggle('is-mobile-ui', isMobile);
+      document.body.classList.toggle('is-mobile-ui', isMobile);
+
+      if (isMobile !== lastIsMobile) {
+        lastIsMobile = isMobile;
+        if (isMobile) {
+          // Keep 3D stage clear on phone startup by collapsing the clearance HUD into a 1-line pill
+          document.getElementById('liveClearanceHud')?.classList.add('collapsed');
+        } else {
+          leftSb.classList.remove('drawer-open');
+          rightPn.classList.remove('drawer-open');
+          backdrop?.classList.add('hidden');
+        }
+        requestAnimationFrame(() => this.threeScene.resize());
+      }
+    };
+
+    applyMobileDetection();
+    window.addEventListener('resize', applyMobileDetection);
+    window.addEventListener('orientationchange', applyMobileDetection);
+
+    const setActiveMobNav = (key: string) => {
+      document.querySelectorAll<HTMLButtonElement>('#mobileBottomNav [data-mobnav]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mobnav === key);
+      });
+    };
+
+    const closeSheets = () => {
+      leftSb.classList.remove('drawer-open');
+      rightPn.classList.remove('drawer-open');
+      backdrop?.classList.add('hidden');
+      setActiveMobNav('scene');
+    };
+
+    const openSheet = (side: 'left' | 'right', subTab?: string, navKey?: string) => {
+      if (side === 'left') {
+        rightPn.classList.remove('drawer-open');
+        leftSb.classList.add('drawer-open');
+        if (subTab) {
+          document.querySelector<HTMLButtonElement>(`#leftPanelTabs [data-ltab="${subTab}"]`)?.click();
+        }
+      } else {
+        leftSb.classList.remove('drawer-open');
+        rightPn.classList.add('drawer-open');
+        if (subTab) {
+          document.querySelector<HTMLButtonElement>(`#rightPanelTabs [data-rtab="${subTab}"]`)?.click();
+        }
+      }
+      backdrop?.classList.remove('hidden');
+      if (navKey) setActiveMobNav(navKey);
+    };
+
+    document.getElementById('closeLeftBtn')?.addEventListener('click', closeSheets);
+    document.getElementById('closeRightBtn')?.addEventListener('click', closeSheets);
+    document.getElementById('leftSheetHandle')?.addEventListener('click', closeSheets);
+    document.getElementById('rightSheetHandle')?.addEventListener('click', closeSheets);
+    backdrop?.addEventListener('click', closeSheets);
+
+    // 5-Tab Native Bottom Navigation Bar
+    document.querySelectorAll<HTMLButtonElement>('#mobileBottomNav [data-mobnav]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.mobnav || 'scene';
+        const isAlreadyActive = btn.classList.contains('active') && key !== 'scene';
+        if (key === 'scene' || isAlreadyActive) {
+          closeSheets();
+        } else if (key === 'vehicle') {
+          openSheet('left', 'vehicle', 'vehicle');
+        } else if (key === 'cargo') {
+          openSheet('left', 'cargo', 'cargo');
+        } else if (key === 'telemetry') {
+          openSheet('right', 'summary', 'telemetry');
+        } else if (key === 'report') {
+          openSheet('right', 'export', 'report');
+        }
+      });
+    });
+
+    // Mobile Top Header Quick Actions
+    document.getElementById('mobileBrandBtn')?.addEventListener('click', () => {
+      openSheet('left', 'vehicle', 'vehicle');
+      this.toggleVehiclePicker(true);
+    });
+    document.getElementById('mobQuickScenarioBtn')?.addEventListener('click', () => {
+      openSheet('left', 'scenario', 'vehicle');
+    });
+    document.getElementById('mobToggleHudBtn')?.addEventListener('click', () => {
+      document.getElementById('liveClearanceHud')?.classList.toggle('collapsed');
+    });
+
+    // Mobile Thumb-Zone Quick Quantity Bar
+    document.getElementById('mobQtyMinus')?.addEventListener('click', () => {
+      const qty = this.lastMetrics?.qty ?? 6;
+      if (qty > 0) this.engine.apply_quantity_change(qty - 1, true);
+    });
+    document.getElementById('mobQtyPlus')?.addEventListener('click', () => {
+      const qty = this.lastMetrics?.qty ?? 6;
+      if (qty < 64) this.engine.apply_quantity_change(qty + 1, true);
+    });
+    document.getElementById('mobQtyCenterBtn')?.addEventListener('click', () => {
+      openSheet('left', 'vehicle', 'vehicle');
+    });
+    document.getElementById('mobFillMaxBtn')?.addEventListener('click', () => {
+      const maxEquip = this.lastMetrics?.max_equip ?? 12;
+      this.engine.apply_quantity_change(maxEquip, false);
+    });
+    document.getElementById('mobReportQuickBtn')?.addEventListener('click', () => {
+      document.getElementById('quickReportBtn')?.click();
     });
   }
 }

@@ -1641,6 +1641,58 @@ export class ThreeSceneManager {
       },
       { passive: false },
     );
+
+    // Native mobile two-finger pinch-to-zoom & pan support
+    let lastPinchDist = 0;
+    let lastPinchMidX = 0;
+    let lastPinchMidY = 0;
+    canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          this.camCtrl.isDragging = false;
+          this.camCtrl.isPanning = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          lastPinchDist = Math.hypot(dx, dy);
+          lastPinchMidX = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+          lastPinchMidY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+        }
+      },
+      { passive: false },
+    );
+    canvas.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length === 2 && lastPinchDist > 0) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          const scale = lastPinchDist / Math.max(10, dist);
+          this.camCtrl.desiredSpherical.radius = Math.max(
+            3.8,
+            Math.min(38, this.camCtrl.desiredSpherical.radius * scale),
+          );
+          lastPinchDist = dist;
+
+          const midX = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+          const midY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+          const panSpeed = this.camCtrl.desiredSpherical.radius * 0.0014;
+          const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0);
+          const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 1);
+          this.camCtrl.desiredTarget.addScaledVector(right, -(midX - lastPinchMidX) * panSpeed);
+          this.camCtrl.desiredTarget.addScaledVector(up, (midY - lastPinchMidY) * panSpeed);
+          lastPinchMidX = midX;
+          lastPinchMidY = midY;
+        }
+      },
+      { passive: false },
+    );
+    canvas.addEventListener('touchend', () => {
+      lastPinchDist = 0;
+    });
   }
 
   private createCartonTexture(isLongSide: boolean): THREE.CanvasTexture {

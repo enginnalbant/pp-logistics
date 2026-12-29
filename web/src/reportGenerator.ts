@@ -647,6 +647,18 @@ export function generateInteractiveReportHtml(m: MetricsSnapshot, snapshotDataUr
   tr.pallet-row:hover, tr.pallet-row.active { background: rgba(56, 189, 248, 0.14); }
   .pill-qty { padding: 2px 8px; border-radius: 999px; background: rgba(251, 191, 36, 0.18); color: #fde68a; font-weight: 800; font-size: 11px; }
   .empty-note { color: #94a3b8; padding: 14px; text-align: center; font-size: 13px; }
+  @media (max-width: 680px) {
+    body { padding: 12px 10px 28px; }
+    .poster-header h1 { font-size: 17px; line-height: 1.25; }
+    .poster-header .subtitle { font-size: 11px; }
+    .stage-card, .sidebar-shell, .panel { padding: 12px; border-radius: 13px; }
+    .stage-visual-wrap { min-height: 230px; }
+    .step-row { padding: 10px; gap: 9px; }
+    .step-check { width: 20px; height: 20px; flex-shrink: 0; }
+    .step-main { font-size: 12px; }
+    table { font-size: 11px; }
+    th, td { padding: 7px 8px; white-space: nowrap; }
+  }
   @media print { .toolbar, .view-switch { display: none !important; } body { background: #071426 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; padding: 10px; } }
 </style>
 </head>

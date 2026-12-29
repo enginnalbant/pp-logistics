@@ -2,22 +2,32 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>PORT PILATES — Rust WASM 3D Konteyner &amp; Tır Akıllı Yükleme Simülatörü</title>
 </head>
 <body class="app-body">
-  <!-- Mobile Top Header -->
-  <header class="mobile-header">
-    <button id="mobileLeftBtn" class="mobile-btn">☰ Kontrol</button>
-    <div class="mobile-brand">
+  <!-- Mobile Native App Top Header (Only active on mobile devices) -->
+  <header class="mobile-header" id="mobileHeader">
+    <div class="mobile-brand" id="mobileBrandBtn" role="button" tabindex="0" title="Araç seçicisini aç">
       <div class="brand-badge-sm">PP</div>
-      <span class="mobile-brand-title">PORT PILATES 3D</span>
+      <div class="mobile-brand-stack">
+        <span class="mobile-brand-title">PORT PILATES 3D</span>
+        <span id="mobHeaderSub" class="mobile-brand-sub">20' DC • 240×90×50</span>
+      </div>
     </div>
-    <button id="mobileRightBtn" class="mobile-btn mobile-btn-sky">📊 Telemetri</button>
+    <div class="mobile-header-actions">
+      <span id="mobGradeChip" class="mob-grade-chip">B</span>
+      <button id="mobToggleHudBtn" class="mobile-icon-btn" title="Canlı Ölçüleri Göster/Gizle">📐</button>
+      <button id="mobQuickScenarioBtn" class="mobile-icon-btn" title="Senaryo ve Sahne Ayarları">⚙️</button>
+    </div>
   </header>
 
-  <!-- LEFT SIDEBAR: SMART TABBED VEHICLE & LOADING CONFIG -->
+  <!-- Mobile Bottom Sheet Dimmed Backdrop -->
+  <div id="mobileSheetBackdrop" class="mobile-sheet-backdrop hidden" aria-hidden="true"></div>
+
+  <!-- LEFT SIDEBAR: SMART TABBED VEHICLE & LOADING CONFIG (Bottom Sheet on Mobile) -->
   <aside id="leftSidebar" class="sidebar sidebar-left">
+    <div class="mobile-sheet-handle" id="leftSheetHandle" aria-hidden="true"><span></span></div>
     <div class="sidebar-header">
       <div class="brand-row">
         <div class="brand-badge">PP</div>
@@ -396,8 +406,9 @@
     </div>
   </main>
 
-  <!-- RIGHT SIDEBAR: SMART TABBED TELEMETRY, 2D MAP, PALLETS & EXPORT -->
+  <!-- RIGHT SIDEBAR: SMART TABBED TELEMETRY, 2D MAP, PALLETS & EXPORT (Bottom Sheet on Mobile) -->
   <aside id="rightPanel" class="sidebar sidebar-right">
+    <div class="mobile-sheet-handle" id="rightSheetHandle" aria-hidden="true"><span></span></div>
     <div class="sidebar-header right-header">
       <div>
         <h2 class="right-title">
@@ -738,6 +749,45 @@
       </div>
     </div>
   </div>
+
+  <!-- MOBILE-ONLY: Thumb-Zone Quick Quantity & Loading Strip (Shown ONLY in mobile mode) -->
+  <div id="mobileQuickQtyBar" class="mobile-quick-qty liquid-glass" aria-label="Hızlı Yükleme ve Adet">
+    <button type="button" id="mobQtyMinus" class="mob-qty-btn mob-qty-minus" aria-label="1 ürün çıkar">−</button>
+    <div class="mob-qty-center" id="mobQtyCenterBtn" role="button" tabindex="0">
+      <div class="mob-qty-val-row">
+        <strong id="mobQtyVal">6</strong>
+        <span>ADET</span>
+      </div>
+      <div id="mobQtySub" class="mob-qty-sub">2/4 palet • %50</div>
+    </div>
+    <button type="button" id="mobQtyPlus" class="mob-qty-btn mob-qty-plus" aria-label="1 ürün ekle">+</button>
+    <button type="button" id="mobFillMaxBtn" class="mob-qty-pill-btn" title="Tam Doldur">⚡ Doldur</button>
+    <button type="button" id="mobReportQuickBtn" class="mob-qty-pill-btn mob-pill-gold" title="Rapor Önizle">📊</button>
+  </div>
+
+  <!-- MOBILE-ONLY: Native 5-Tab Bottom Navigation Bar (Shown ONLY in mobile mode) -->
+  <nav id="mobileBottomNav" class="mobile-bottom-nav" role="navigation" aria-label="Mobil Ana Menü">
+    <button type="button" class="mob-nav-btn active" data-mobnav="scene">
+      <span class="mob-nav-ic">🧊</span>
+      <span class="mob-nav-lbl">3D Sahne</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-mobnav="vehicle">
+      <span class="mob-nav-ic">🚛</span>
+      <span class="mob-nav-lbl">Araç</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-mobnav="cargo">
+      <span class="mob-nav-ic">📦</span>
+      <span class="mob-nav-lbl">Koli &amp; İstif</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-mobnav="telemetry">
+      <span class="mob-nav-ic">📊</span>
+      <span class="mob-nav-lbl">Telemetri</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-mobnav="report">
+      <span class="mob-nav-ic">📄</span>
+      <span class="mob-nav-lbl">Rapor</span>
+    </button>
+  </nav>
 
   <script type="module" src="/src/main.ts"></script>
 </body>
