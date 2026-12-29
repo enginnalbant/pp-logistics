@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { PortEnvironment3D } from './environment3D';
 import { getLightingFXTextures } from './lightingFX';
 import type {
@@ -69,6 +73,8 @@ export class ThreeSceneManager {
   private scene = new THREE.Scene();
   private camera!: THREE.PerspectiveCamera;
   private renderer!: AnyRenderer;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
   private backend: 'WebGPU' | 'WebGL2' = 'WebGL2';
 
   private canvas!: HTMLCanvasElement;
@@ -169,12 +175,12 @@ export class ThreeSceneManager {
     this.containerEl = containerEl;
     this.hudLayer = hudLayer;
 
-    this.scene.background = new THREE.Color(0x080d19);
-    this.scene.fog = new THREE.FogExp2(0x080d19, 0.017);
+    this.scene.background = new THREE.Color(0x0d131f);
+    this.scene.fog = new THREE.FogExp2(0x0d131f, 0.0055);
 
     const w = Math.max(1, containerEl.clientWidth);
     const h = Math.max(1, containerEl.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 160);
+    this.camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 180);
 
     let initializedWebGPU = false;
     if (typeof navigator !== 'undefined' && 'gpu' in navigator && (navigator as Navigator & { gpu?: unknown }).gpu) {
@@ -190,7 +196,7 @@ export class ThreeSceneManager {
         gpuRenderer.setSize(w, h, false);
         gpuRenderer.shadowMap.enabled = true;
         gpuRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-        gpuRenderer.toneMappingExposure = 1.15;
+        gpuRenderer.toneMappingExposure = 1.12;
         this.renderer = gpuRenderer;
         this.backend = 'WebGPU';
         initializedWebGPU = true;
@@ -213,7 +219,7 @@ export class ThreeSceneManager {
       glRenderer.shadowMap.enabled = true;
       glRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
       glRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-      glRenderer.toneMappingExposure = 1.15;
+      glRenderer.toneMappingExposure = 1.12;
       maxAniso = glRenderer.capabilities.getMaxAnisotropy();
       try {
         const pmrem = new THREE.PMREMGenerator(glRenderer);
@@ -223,31 +229,53 @@ export class ThreeSceneManager {
       } catch {
         // Fallback cleanly if PMREM is unavailable
       }
+      try {
+        const composer = new EffectComposer(glRenderer);
+        composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        composer.setSize(w, h);
+        composer.addPass(new RenderPass(this.scene, this.camera));
+        const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.32, 0.42, 0.90);
+        composer.addPass(bloom);
+        composer.addPass(new OutputPass());
+        this.composer = composer;
+        this.bloomPass = bloom;
+      } catch {
+        this.composer = null;
+        this.bloomPass = null;
+      }
       this.renderer = glRenderer;
       this.backend = 'WebGL2';
     }
 
-    this.scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.78));
-    const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.05);
-    keyLight.position.set(12, 18, 12);
+    // Blue Hour Industrial Lighting Rig
+    this.scene.add(new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.68));
+    const keyLight = new THREE.DirectionalLight(0xbcd8ff, 0.88);
+    keyLight.position.set(14, 20, 12);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
     keyLight.shadow.mapSize.height = 2048;
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 55;
-    const d = 18;
+    keyLight.shadow.camera.far = 58;
+    const d = 20;
     keyLight.shadow.camera.left = -d;
     keyLight.shadow.camera.right = d;
     keyLight.shadow.camera.top = d;
     keyLight.shadow.camera.bottom = -d;
-    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.02;
     this.scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
-    rimLight.position.set(-10, 8, -10);
+    // Subtle warm bounce from dock floodlights toward hero bay
+    const dockFill = new THREE.DirectionalLight(0xffd7a8, 0.40);
+    dockFill.position.set(-4, 10, -14);
+    this.scene.add(dockFill);
+
+    // Cool cyan twilight rim for crisp steel & container silhouette separation
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.46);
+    rimLight.position.set(-12, 9, 10);
     this.scene.add(rimLight);
 
-    this.scene.fog = new THREE.FogExp2(0x080d19, 0.011);
+    this.scene.fog = new THREE.FogExp2(0x0d131f, 0.0055);
 
     this.env3D = new PortEnvironment3D(this.scene, maxAniso);
 
@@ -293,7 +321,11 @@ export class ThreeSceneManager {
 
   public captureSnapshotDataUrl(): string {
     try {
-      this.renderer.render(this.scene, this.camera);
+      if (this.composer) {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
       return this.canvas.toDataURL('image/png');
     } catch {
       return '';
@@ -305,10 +337,14 @@ export class ThreeSceneManager {
   }
 
   public setLightTheme(light: boolean): void {
-    const bg = light ? 0xe2e8f0 : 0x080d19;
+    const bg = light ? 0xe2e8f0 : 0x0d131f;
     this.scene.background = new THREE.Color(bg);
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.setHex(bg);
+      this.scene.fog.density = light ? 0.004 : 0.0055;
+    }
+    if (this.bloomPass) {
+      this.bloomPass.strength = light ? 0.12 : 0.32;
     }
     this.env3D?.setLightTheme(light);
   }
@@ -347,6 +383,12 @@ export class ThreeSceneManager {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.resolution.set(w, h);
+    }
   }
 
   public setBoxDims(lCm: number, wCm: number, hCm: number): void {
@@ -556,11 +598,99 @@ export class ThreeSceneManager {
       new THREE.LineBasicMaterial({
         color: isOpenFlatbed ? 0xf59e0b : isTenteli ? 0x10b981 : 0x38bdf8,
         transparent: true,
-        opacity: xray ? 0.45 : 0.18,
+        opacity: xray ? 0.58 : 0.28,
       }),
     );
     wire.position.set(0, H / 2, 0);
     this.containerGroup.add(wire);
+
+    // ISO Corner Casting Blocks (8 corners) for industrial container authenticity
+    if (!isOpenFlatbed) {
+      const castMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.72, roughness: 0.34 });
+      const castGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+      [-L / 2 - wallT / 2, L / 2 + wallT / 2].forEach((cx) => {
+        [-W / 2 - wallT / 2, W / 2 + wallT / 2].forEach((cz) => {
+          [0.02, H + 0.04].forEach((cy) => {
+            const c = new THREE.Mesh(castGeo, castMat);
+            c.position.set(cx, cy, cz);
+            this.containerGroup.add(c);
+          });
+        });
+      });
+    }
+
+    // Integrated Overhead Warm-White Container Interior LED Utility Lighting
+    if (!isOpenFlatbed) {
+      const ledHousingMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.35 });
+      const ledEmitMat = new THREE.MeshStandardMaterial({
+        color: 0xfffbeb,
+        emissive: 0xfff4d6,
+        emissiveIntensity: 2.2,
+        roughness: 0.15,
+      });
+      const stripLen = Math.max(1.8, L * 0.72);
+      const ledHousing = new THREE.Mesh(new THREE.BoxGeometry(stripLen, 0.025, 0.11), ledHousingMat);
+      ledHousing.position.set(0, H - 0.02, 0);
+      this.containerGroup.add(ledHousing);
+
+      const ledBar = new THREE.Mesh(new THREE.BoxGeometry(stripLen - 0.08, 0.014, 0.065), ledEmitMat);
+      ledBar.position.set(0, H - 0.036, 0);
+      this.containerGroup.add(ledBar);
+
+      if (L > 7.5) {
+        [-L * 0.25, L * 0.25].forEach((lx) => {
+          const interiorLight = new THREE.PointLight(0xfff1d6, 3.2, L * 0.75 + 2.5, 1.35);
+          interiorLight.position.set(lx, H - 0.18, 0);
+          this.containerGroup.add(interiorLight);
+        });
+      } else {
+        const interiorLight = new THREE.PointLight(0xfff1d6, 3.5, L + 3.0, 1.35);
+        interiorLight.position.set(0, H - 0.18, 0);
+        this.containerGroup.add(interiorLight);
+      }
+    }
+
+    // Holographic Digital Twin Laser Perimeter & Amber Corner Clearance Brackets
+    const padX = L / 2 + 0.14;
+    const padZ = W / 2 + 0.14;
+    const holoPerimPts = [
+      new THREE.Vector3(-padX, 0.016, -padZ),
+      new THREE.Vector3(padX, 0.016, -padZ),
+      new THREE.Vector3(padX, 0.016, -padZ),
+      new THREE.Vector3(padX, 0.016, padZ),
+      new THREE.Vector3(padX, 0.016, padZ),
+      new THREE.Vector3(-padX, 0.016, padZ),
+      new THREE.Vector3(-padX, 0.016, padZ),
+      new THREE.Vector3(-padX, 0.016, -padZ),
+    ];
+    const holoPerim = new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(holoPerimPts),
+      new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 }),
+    );
+    this.floorMarkGroup.add(holoPerim);
+
+    const tick = 0.42;
+    const cornerPts: THREE.Vector3[] = [];
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].forEach(([sx, sz]) => {
+      const cx = sx * (padX + 0.08);
+      const cz = sz * (padZ + 0.08);
+      cornerPts.push(
+        new THREE.Vector3(cx, 0.02, cz),
+        new THREE.Vector3(cx - sx * tick, 0.02, cz),
+        new THREE.Vector3(cx, 0.02, cz),
+        new THREE.Vector3(cx, 0.02, cz - sz * tick),
+      );
+    });
+    const amberCorners = new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(cornerPts),
+      new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.85 }),
+    );
+    this.floorMarkGroup.add(amberCorners);
 
     this.updateDoorsAndCurtains(doorOpenFrac, curtainOpenFrac);
 
@@ -863,19 +993,47 @@ export class ThreeSceneManager {
           : 0;
     }
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
 
     const w = this.containerEl.clientWidth;
     const h = this.containerEl.clientHeight;
+    const projected: Array<{ el: HTMLDivElement; sx: number; sy: number }> = [];
     for (const item of this.hudElements) {
       this._projVec.copy(item.pos).project(this.camera);
       if (this._projVec.z > 1) {
         item.el.style.opacity = '0';
       } else {
-        item.el.style.opacity = '1';
-        item.el.style.left = `${(this._projVec.x * 0.5 + 0.5) * w}px`;
-        item.el.style.top = `${(-this._projVec.y * 0.5 + 0.5) * h}px`;
+        const sx = (this._projVec.x * 0.5 + 0.5) * w;
+        const sy = (-this._projVec.y * 0.5 + 0.5) * h;
+        if (sx < -40 || sx > w + 40 || sy < -40 || sy > h + 40) {
+          item.el.style.opacity = '0';
+        } else {
+          projected.push({ el: item.el, sx, sy });
+        }
       }
+    }
+
+    // Vertical collision-avoidance so glassmorphism tags stack cleanly without overlap
+    projected.sort((a, b) => a.sy - b.sy);
+    const minXGap = 116;
+    const minYGap = 24;
+    for (let i = 0; i < projected.length; i++) {
+      const cur = projected[i];
+      for (let j = 0; j < i; j++) {
+        const prev = projected[j];
+        if (Math.abs(cur.sx - prev.sx) < minXGap && Math.abs(cur.sy - prev.sy) < minYGap) {
+          cur.sy = prev.sy - minYGap;
+        }
+      }
+      // Keep within safe viewport bounds
+      cur.sy = Math.max(54, Math.min(h - 24, cur.sy));
+      cur.el.style.opacity = '1';
+      cur.el.style.left = `${cur.sx}px`;
+      cur.el.style.top = `${cur.sy}px`;
     }
   }
 

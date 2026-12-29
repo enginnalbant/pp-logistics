@@ -35,17 +35,19 @@ interface WavingFlag {
 }
 
 /**
- * Photorealistic, 120-FPS InstancedMesh-optimized 3D Logistics Port & Loading Dock Terminal.
+ * Photorealistic "Blue Hour Industrial Digital Twin" 3D Logistics Terminal Environment.
  * Features:
- * - Procedural 4K-grade PBR texture sets (Albedo + Sobel NormalMap + RoughnessMap)
- * - Real-world objects: Warehouse with 5 numbered docks, roll-up shutters, rubber bumpers,
- *   rooftop HVAC, parked semi-truck, instanced corrugated container yard, 55-gal oil drums,
- *   IBC tote tanks, wooden Euro-pallet stacks, wrapped cargo, bollards, traffic cones,
- *   pedestrian crosswalk, wet puddle reflections, perimeter fencing, flagpoles, gantry cranes
- * - Real animations & effects: driving yard tractor-trailer with rotating amber beacon,
- *   gantry cranes hoisting containers, flashing dock traffic lights, waving terminal flags,
- *   drifting atmospheric dust/mist particles, volumetric floodlight cones
- * - 120 FPS architecture: InstancedMesh batching, frozen static matrices, zero per-frame allocations
+ * - Deep blue-hour twilight sky dome & dark navy horizon atmosphere
+ * - Wet brushed industrial concrete (MeshPhysicalMaterial clearcoat + Sobel Normal + Variable Roughness puddles)
+ * - Porous rain-sheen asphalt service road with dashed yellow lines & curbs
+ * - Detailed Logistics Terminal Building: ribbed dark steel cladding, 5 physical dock shelters
+ *   with compression foam seals, rolling sectional doors, warm illuminated upper office windows,
+ *   wall-mounted 4000K tungsten floodlights, backlit "PORT PILATES • LOJİSTİK TERMİNALİ" sign
+ * - Dual flagpoles with waving Turkish Flag (Ay-Yıldız) and PORT PILATES facility flag
+ * - Detailed European Red Tractor-Trailer (grille, windshield, wipers, mirrors, rimmed tires, dual headlights)
+ *   pulling a 40ft corrugated blue container trailer
+ * - InstancedMesh industrial props (weighted traffic cones, steel bollards, colorful barrels, EUR pallet stacks)
+ * - Subtle drifting atmospheric micro-dust particles under floodlights (120 FPS optimized)
  */
 export class PortEnvironment3D {
   public readonly root = new THREE.Group();
@@ -55,9 +57,10 @@ export class PortEnvironment3D {
   private darkSkyTex!: THREE.CanvasTexture;
   private lightSkyTex!: THREE.CanvasTexture;
 
-  private apronMat!: THREE.MeshStandardMaterial;
-  private roadMat!: THREE.MeshStandardMaterial;
-  private lightCones: THREE.MeshBasicMaterial[] = [];
+  private apronMat!: THREE.MeshPhysicalMaterial;
+  private roadMat!: THREE.MeshPhysicalMaterial;
+  private lightPools: THREE.MeshBasicMaterial[] = [];
+  private wallLights: THREE.PointLight[] = [];
   private cranes: AnimatedCrane[] = [];
   private yardTruck!: AnimatedYardTruck;
   private dockLights: DockStatusLight[] = [];
@@ -72,7 +75,7 @@ export class PortEnvironment3D {
     this.maxAniso = Math.min(16, Math.max(4, maxAnisotropy));
     this.fx = getLightingFXTextures();
     this.build();
-    // Freeze static matrices for zero per-frame CPU overhead (120 FPS target)
+    // Freeze static matrices for high FPS
     this.root.traverse((obj) => {
       if (!obj.userData.dynamic) {
         obj.updateMatrix();
@@ -83,7 +86,7 @@ export class PortEnvironment3D {
   }
 
   private build(): void {
-    // 1. Realistic Maritime Horizon Sky Dome (Twilight / Daylight)
+    // 1. Blue Hour Twilight Sky Dome
     this.darkSkyTex = this.createRealisticSkyTexture(false);
     this.lightSkyTex = this.createRealisticSkyTexture(true);
     this.skyMat = new THREE.MeshBasicMaterial({
@@ -92,52 +95,56 @@ export class PortEnvironment3D {
       fog: false,
       depthWrite: false,
     });
-    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(130, 32, 20), this.skyMat);
+    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(140, 32, 20), this.skyMat);
     this.root.add(this.skyMesh);
 
-    // 2. 4K-Grade PBR Concrete Apron (Albedo + NormalMap + RoughnessMap)
+    // 2. Wet Brushed Industrial Concrete Yard (MeshPhysicalMaterial + Clearcoat + Variable Roughness Puddles)
     const concretePBR = this.createConcretePBRTextures();
-    this.apronMat = new THREE.MeshStandardMaterial({
+    this.apronMat = new THREE.MeshPhysicalMaterial({
       map: concretePBR.diffuse,
       normalMap: concretePBR.normal,
-      normalScale: new THREE.Vector2(0.75, 0.75),
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughnessMap: concretePBR.roughness,
-      color: 0x708096,
-      roughness: 0.86,
+      color: 0x6f7f94,
+      roughness: 0.78,
       metalness: 0.08,
+      clearcoat: 0.34,
+      clearcoatRoughness: 0.24,
     });
-    const apron = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), this.apronMat);
+    const apron = new THREE.Mesh(new THREE.PlaneGeometry(210, 210), this.apronMat);
     apron.rotation.x = -Math.PI / 2;
     apron.position.y = -0.048;
     apron.receiveShadow = true;
     this.root.add(apron);
 
-    // Subtle reflective damp/rain puddles on concrete apron (uses PMREM envMap)
+    // Specular wet puddles reflecting warm dock lights & blue-hour sky
     this.buildReflectivePuddles();
 
-    // Asphalt service road along the front of the loading bay (+Z) with PBR normal/roughness
+    // 3. Rain-Sheen Porous Asphalt Service Road (+Z)
     const asphaltPBR = this.createAsphaltRoadPBRTextures();
-    this.roadMat = new THREE.MeshStandardMaterial({
+    this.roadMat = new THREE.MeshPhysicalMaterial({
       map: asphaltPBR.diffuse,
       normalMap: asphaltPBR.normal,
-      normalScale: new THREE.Vector2(0.5, 0.5),
-      roughness: 0.82,
-      metalness: 0.06,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.52,
+      metalness: 0.08,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.2,
     });
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(140, 9.8), this.roadMat);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(145, 9.8), this.roadMat);
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, -0.04, 12.2);
     road.receiveShadow = true;
     this.root.add(road);
 
-    // High-Res 2K Painted Loading Bay Floor Markings (yellow hazard lines, wheel guides, stencils)
+    // 4. Weathered Yellow Loading Bay Markings (2K Alpha Decal preserving concrete speculars)
     const bayMarkTex = this.createLoadingBayApronTexture();
     const bayPad = new THREE.Mesh(
-      new THREE.PlaneGeometry(26, 11.8),
+      new THREE.PlaneGeometry(26, 12.0),
       new THREE.MeshBasicMaterial({
         map: bayMarkTex,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.92,
         depthWrite: false,
       }),
     );
@@ -145,59 +152,63 @@ export class PortEnvironment3D {
     bayPad.position.set(1.0, -0.032, 0);
     this.root.add(bayPad);
 
-    // 3. Real-World Logistics Warehouse with Numbered Loading Docks, Roll-Up Doors, Dock Lights & HVAC
+    // 5. Industrial Logistics Terminal Building (Dock Shelters, Sectional Doors, Backlit Sign, 4000K Floodlights)
     this.buildRealWarehouseBuilding();
 
-    // 4. InstancedMesh Container Yard (Normal-mapped corrugated steel, 1 draw call!)
+    // 6. Instanced Corrugated Container Yard
     this.buildInstancedContainerYard();
 
-    // 5. Real-World Industrial Props (all InstancedMesh for 120 FPS)
+    // 7. Instanced High-Detail Industrial Props
     this.buildInstancedSafetyBollards();
     this.buildInstancedTrafficCones();
     this.buildInstancedWoodenPalletStacks();
     this.buildInstancedOilDrumsAndIBCTanks();
     this.buildConcreteCurbsAndFence();
 
-    // 6. Parked Semi-Truck at Warehouse Dock 02 (adds real-world scale & depth)
+    // 8. Parked White Reefer Semi-Truck at Right Dock
     this.buildParkedDockTruck(-14.2, -13.0);
 
-    // 7. Animated Yard Tractor + Container Chassis driving along service road
-    this.yardTruck = this.buildAnimatedYardTruck();
+    // 9. Detailed Red European Tractor-Trailer (40ft Blue Container) driving on wet road
+    this.yardTruck = this.buildDetailedEuropeanRedTruck();
 
-    // 8. Two Animated Real-World Port Gantry Cranes (hoisting containers!)
+    // 10. Two Port Gantry Cranes in Background
     this.cranes.push(this.buildGantryCrane(-13, -27, 0.0));
     this.cranes.push(this.buildGantryCrane(17, -29, 2.2));
 
-    // 9. Waving Terminal Flagpoles near entrance
-    this.buildFlagpole(-18.5, 8.8, 0x0284c7, 0.0);
-    this.buildFlagpole(-16.2, 8.8, 0xe11d48, 1.4);
+    // 11. Dual Flagpoles: Waving Turkish Flag & PORT PILATES Facility Flag
+    this.buildFlagpole(-18.5, 8.6, this.createTurkishFlagTexture(), 0.0);
+    this.buildFlagpole(-16.4, 8.6, this.createFacilityFlagTexture(), 1.5);
 
-    // 10. Four Industrial Yard Floodlight Masts
+    // 12. Four Industrial Yard Floodlight Masts (Warm 4000K LED + Ground Illumination Pools)
     this.buildYardLightMast(-18, -14, Math.PI * 0.25);
     this.buildYardLightMast(18, -14, -Math.PI * 0.25);
     this.buildYardLightMast(-18, 17.5, Math.PI * 0.75);
     this.buildYardLightMast(18, 17.5, -Math.PI * 0.75);
 
-    // 11. Subtle Atmospheric Dust / Sea-Mist Particles (1 draw call)
+    // 13. Subtle Atmospheric Micro-Dust Particles
     this.buildAtmosphericParticles();
   }
 
   private buildReflectivePuddles(): void {
-    const puddleMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.06,
-      metalness: 0.88,
+    const puddleMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0c1628,
+      roughness: 0.04,
+      metalness: 0.85,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.34,
       depthWrite: false,
     });
     const puddles: Array<[number, number, number, number]> = [
-      [8.5, 5.2, 2.8, 1.6],
-      [-7.2, 6.1, 2.2, 1.3],
-      [14.0, -6.5, 3.2, 1.8],
+      [8.5, 5.2, 3.2, 1.8],
+      [-7.2, 6.1, 2.6, 1.5],
+      [14.0, -6.5, 3.6, 2.0],
+      [-12.5, 1.8, 2.4, 1.4],
+      [3.5, -7.8, 2.9, 1.4],
     ];
     for (const [x, z, sx, sz] of puddles) {
-      const m = new THREE.Mesh(new THREE.CircleGeometry(1, 20), puddleMat);
+      const m = new THREE.Mesh(new THREE.CircleGeometry(1, 24), puddleMat);
       m.rotation.x = -Math.PI / 2;
       m.position.set(x, -0.036, z);
       m.scale.set(sx, sz, 1);
@@ -211,117 +222,198 @@ export class PortEnvironment3D {
     const wallMat = new THREE.MeshStandardMaterial({
       map: sidingPBR.diffuse,
       normalMap: sidingPBR.normal,
-      normalScale: new THREE.Vector2(0.8, 0.8),
-      color: 0x94a3b8,
-      roughness: 0.52,
-      metalness: 0.42,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      color: 0x4b5c72,
+      roughness: 0.48,
+      metalness: 0.52,
     });
-    const concreteBaseMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88, metalness: 0.06 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.52, metalness: 0.48 });
+    const concreteBaseMat = new THREE.MeshStandardMaterial({ color: 0x3b4758, roughness: 0.85, metalness: 0.08 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x162032, roughness: 0.48, metalness: 0.55 });
+    const shelterFoamMat = new THREE.MeshStandardMaterial({ color: 0x0b111c, roughness: 0.92, metalness: 0.05 });
     const shutterMat = new THREE.MeshStandardMaterial({
       map: sidingPBR.diffuse,
-      color: 0x334155,
-      roughness: 0.45,
-      metalness: 0.58,
+      color: 0x64748b,
+      roughness: 0.42,
+      metalness: 0.55,
     });
-    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92, metalness: 0.05 });
-    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.38, metalness: 0.25 });
-    const glassMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.88 });
-    const hvacMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0.45 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.36, metalness: 0.28 });
+    const officeGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xfde68a,
+      emissiveIntensity: 0.65,
+      roughness: 0.14,
+      metalness: 0.6,
+    });
+    const hvacMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.52, metalness: 0.5 });
 
     // Concrete loading dock plinth (1.25m high)
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(15, 1.25, 38), concreteBaseMat);
     plinth.position.set(-28.5, 0.625, -1);
     g.add(plinth);
 
-    // Main insulated steel warehouse structure
-    const body = new THREE.Mesh(new THREE.BoxGeometry(14, 9.2, 38), wallMat);
-    body.position.set(-29, 5.85, -1);
+    // Main insulated dark ribbed steel warehouse structure
+    const body = new THREE.Mesh(new THREE.BoxGeometry(14, 9.6, 38), wallMat);
+    body.position.set(-29, 6.05, -1);
     g.add(body);
 
     // Roof fascia & overhang canopy above loading docks
     const roof = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.55, 39.2), roofMat);
-    roof.position.set(-29, 10.7, -1);
+    roof.position.set(-29, 11.1, -1);
     g.add(roof);
 
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 36.5), roofMat);
-    canopy.position.set(-20.4, 5.4, -1);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.24, 37.0), roofMat);
+    canopy.position.set(-20.3, 5.45, -1);
     g.add(canopy);
 
     // Rooftop HVAC & exhaust units
     [-11, -2, 7].forEach((hz) => {
-      const unit = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.35, 2.8), hvacMat);
-      unit.position.set(-27.5, 11.65, hz);
+      const unit = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.45, 3.0), hvacMat);
+      unit.position.set(-27.5, 12.05, hz);
       g.add(unit);
     });
 
-    // PORT PILATES illuminated fascia sign board
+    // Backlit Warm-Halo Building Sign: "PORT PILATES • LOJİSTİK TERMİNALİ"
     const signTex = this.createWarehouseSignTexture();
+    const signBackplate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 2.55, 16.0),
+      new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.35, metalness: 0.7 }),
+    );
+    signBackplate.position.set(-21.95, 9.1, -1);
+    g.add(signBackplate);
+
     const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(15.0, 2.25),
+      new THREE.PlaneGeometry(15.6, 2.3),
       new THREE.MeshBasicMaterial({ map: signTex }),
     );
     sign.rotation.y = Math.PI / 2;
-    sign.position.set(-21.92, 8.65, -1);
+    sign.position.set(-21.84, 9.1, -1);
     g.add(sign);
 
-    // 5 Real Loading Dock Bays with roll-up shutters, rubber bumpers, dock levelers & animated status lights
+    // Soft backlit wall halo behind sign
+    const signHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.fx.warmHalo,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.32,
+        depthWrite: false,
+      }),
+    );
+    signHalo.position.set(-21.7, 9.1, -1);
+    signHalo.scale.set(16, 4.2, 1);
+    g.add(signHalo);
+
+    // 5 Physical Loading Dock Bays with compression foam dock shelters, sectional doors, 4000K wall floodlights & status LEDs
     for (let i = 0; i < 5; i++) {
       const bz = -13 + i * 6;
-      const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.6, 3.4), shutterMat);
-      shutter.position.set(-21.98, 3.05, bz);
+
+      // Recessed rolling sectional door
+      const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.55, 3.3), shutterMat);
+      shutter.position.set(-21.96, 3.05, bz);
       g.add(shutter);
 
-      // Yellow safety frame around dock
-      const frameTop = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 3.7), yellowMat);
-      frameTop.position.set(-21.94, 4.92, bz);
-      g.add(frameTop);
+      // Physical Dock Shelter (black compression foam side pads + top header cushion)
+      [-1.78, 1.78].forEach((dz) => {
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.62, 3.7, 0.36), shelterFoamMat);
+        pad.position.set(-21.72, 3.08, bz + dz);
+        g.add(pad);
+        // Yellow guide stripe on foam pad
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.6, 0.08), yellowMat);
+        stripe.position.set(-21.4, 2.4, bz + dz);
+        g.add(stripe);
+      });
+      const topPad = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.42, 3.92), shelterFoamMat);
+      topPad.position.set(-21.72, 5.05, bz);
+      g.add(topPad);
 
-      // Steel dock leveler lip plate
-      const leveler = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 2.4), roofMat);
+      // Steel dock leveler plate & rubber dock bumpers
+      const leveler = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 2.5), roofMat);
       leveler.position.set(-20.85, 1.24, bz);
       g.add(leveler);
 
-      // Rubber dock bumpers (left & right)
       [-1.55, 1.55].forEach((dz) => {
-        const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.55, 0.24), rubberMat);
-        bumper.position.set(-20.92, 0.95, bz + dz);
+        const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.58, 0.26), shelterFoamMat);
+        bumper.position.set(-20.9, 0.95, bz + dz);
         g.add(bumper);
       });
 
-      // Animated Red/Green Dock Traffic Status Light + Additive Lens Halo
-      const isGreen = i !== 0; // Dock 01 occupied (red), others green
+      // Warm 4000K Wall-Mounted Dock Floodlight under canopy + subtle halo
+      const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.55), roofMat);
+      fixture.position.set(-21.55, 5.32, bz);
+      g.add(fixture);
+
+      const lampHalo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.fx.warmHalo,
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+        }),
+      );
+      lampHalo.position.set(-21.35, 5.24, bz);
+      lampHalo.scale.set(2.4, 2.4, 1);
+      g.add(lampHalo);
+
+      // Warm ground illumination pool on wet concrete below each dock floodlight
+      const dockPoolMat = new THREE.MeshBasicMaterial({
+        map: this.fx.warmGroundPool,
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      this.lightPools.push(dockPoolMat);
+      const dockPool = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 6.4), dockPoolMat);
+      dockPool.rotation.x = -Math.PI / 2;
+      dockPool.position.set(-18.6, 0.014, bz);
+      g.add(dockPool);
+
+      // Add real warm PointLight on alternate bays (2 total for 120 FPS budget)
+      if (i === 1 || i === 3) {
+        const pt = new THREE.PointLight(0xffdfb0, 5.5, 18, 1.5);
+        pt.position.set(-19.5, 4.9, bz);
+        this.wallLights.push(pt);
+        g.add(pt);
+      }
+
+      // Red/Green Dock Traffic Status LED + Halo
+      const isGreen = i !== 0;
       const lightColor = isGreen ? 0x22c55e : 0xef4444;
       const statusMat = new THREE.MeshStandardMaterial({
         color: lightColor,
         emissive: lightColor,
-        emissiveIntensity: 1.4,
+        emissiveIntensity: 1.5,
         roughness: 0.2,
       });
-      const statusLamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), statusMat);
-      statusLamp.position.set(-21.82, 4.7, bz + 2.05);
+      const statusLamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), statusMat);
+      statusLamp.position.set(-21.62, 4.75, bz + 2.15);
       statusLamp.userData.dynamic = true;
       g.add(statusLamp);
 
-      const haloMat = new THREE.SpriteMaterial({
-        map: isGreen ? this.fx.greenHalo : this.fx.redHalo,
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        opacity: 0.72,
-        depthWrite: false,
-      });
-      const halo = new THREE.Sprite(haloMat);
-      halo.position.set(-21.75, 4.7, bz + 2.05);
-      halo.scale.set(1.1, 1.1, 1);
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: isGreen ? this.fx.greenHalo : this.fx.redHalo,
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+        }),
+      );
+      halo.position.set(-21.55, 4.75, bz + 2.15);
+      halo.scale.set(1.0, 1.0, 1);
       halo.userData.dynamic = true;
       g.add(halo);
-
       this.dockLights.push({ mat: statusMat, halo, phase: i * 1.1, isGreen });
 
-      // Warm clerestory office window above canopy
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 0.95), glassMat);
+      // Upper-level warm illuminated office window with mullions
+      const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.25, 4.35), roofMat);
+      winFrame.position.set(-21.95, 6.95, bz);
+      g.add(winFrame);
+
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 1.02), officeGlassMat);
       win.rotation.y = Math.PI / 2;
-      win.position.set(-21.94, 6.65, bz);
+      win.position.set(-21.86, 6.95, bz);
       g.add(win);
     }
 
@@ -334,13 +426,13 @@ export class PortEnvironment3D {
     const mat = new THREE.MeshStandardMaterial({
       map: cPBR.diffuse,
       normalMap: cPBR.normal,
-      normalScale: new THREE.Vector2(1.1, 1.1),
-      roughness: 0.52,
-      metalness: 0.42,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughness: 0.48,
+      metalness: 0.46,
     });
 
     const placements: Array<{ x: number; y: number; z: number; rotY: number; color: number }> = [];
-    const palette = [0x1d4ed8, 0xb91c1c, 0x0f766e, 0xc2410c, 0x334155, 0x0369a1, 0x4d7c0f];
+    const palette = [0x1e3a6e, 0x1e40af, 0x0f5e6e, 0x991b1b, 0x334155, 0x1d4ed8];
     const stacks = [
       { x: -13, z: -18.5, h: 2 },
       { x: -6.4, z: -18.5, h: 3 },
@@ -400,10 +492,10 @@ export class PortEnvironment3D {
     ];
 
     const geo = new THREE.CylinderGeometry(0.085, 0.095, 1.05, 12);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.32, metalness: 0.38 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.3, metalness: 0.42 });
     const inst = new THREE.InstancedMesh(geo, mat, positions.length);
 
-    const stripeGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.18, 12);
+    const stripeGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.2, 12);
     const stripeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
     const stripes = new THREE.InstancedMesh(stripeGeo, stripeMat, positions.length);
 
@@ -430,27 +522,36 @@ export class PortEnvironment3D {
       [-16.5, 6.8], [-12.5, 6.8],
     ];
 
-    const coneGeo = new THREE.ConeGeometry(0.18, 0.65, 12);
-    const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.38 });
+    const baseGeo = new THREE.BoxGeometry(0.42, 0.06, 0.42);
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+    const bases = new THREE.InstancedMesh(baseGeo, baseMat, positions.length);
+
+    const coneGeo = new THREE.ConeGeometry(0.17, 0.65, 12);
+    const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35 });
     const cones = new THREE.InstancedMesh(coneGeo, coneMat, positions.length);
 
-    const bandGeo = new THREE.CylinderGeometry(0.09, 0.125, 0.13, 12);
+    const bandGeo = new THREE.CylinderGeometry(0.085, 0.12, 0.14, 12);
     const bandMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
     const bands = new THREE.InstancedMesh(bandGeo, bandMat, positions.length);
 
     const dummy = new THREE.Object3D();
     positions.forEach(([x, z], i) => {
-      dummy.position.set(x, 0.325, z);
+      dummy.position.set(x, 0.03, z);
+      dummy.updateMatrix();
+      bases.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(x, 0.36, z);
       dummy.updateMatrix();
       cones.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(x, 0.38, z);
+      dummy.position.set(x, 0.42, z);
       dummy.updateMatrix();
       bands.setMatrixAt(i, dummy.matrix);
     });
+    bases.instanceMatrix.needsUpdate = true;
     cones.instanceMatrix.needsUpdate = true;
     bands.instanceMatrix.needsUpdate = true;
-    this.root.add(cones, bands);
+    this.root.add(bases, cones, bands);
   }
 
   private buildInstancedWoodenPalletStacks(): void {
@@ -482,18 +583,17 @@ export class PortEnvironment3D {
   }
 
   private buildInstancedOilDrumsAndIBCTanks(): void {
-    // 55-gallon steel oil drums staged near warehouse wall
     const drumCoords: Array<{ x: number; z: number; color: number }> = [
       { x: -18.2, z: 3.2, color: 0x1d4ed8 },
-      { x: -18.2, z: 3.9, color: 0x1d4ed8 },
-      { x: -17.5, z: 3.55, color: 0xb91c1c },
-      { x: -18.2, z: 4.6, color: 0xeab308 },
+      { x: -18.2, z: 3.9, color: 0xb91c1c },
+      { x: -17.5, z: 3.55, color: 0xeab308 },
+      { x: -18.2, z: 4.6, color: 0x1d4ed8 },
       { x: 17.2, z: -11.5, color: 0x0f766e },
-      { x: 17.9, z: -11.5, color: 0x0f766e },
-      { x: 17.55, z: -12.2, color: 0x1d4ed8 },
+      { x: 17.9, z: -11.5, color: 0xb91c1c },
+      { x: 17.55, z: -12.2, color: 0xeab308 },
     ];
-    const drumGeo = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 14);
-    const drumMat = new THREE.MeshStandardMaterial({ roughness: 0.36, metalness: 0.65 });
+    const drumGeo = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 16);
+    const drumMat = new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.68 });
     const drums = new THREE.InstancedMesh(drumGeo, drumMat, drumCoords.length);
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
@@ -509,18 +609,14 @@ export class PortEnvironment3D {
     if (drums.instanceColor) drums.instanceColor.needsUpdate = true;
     this.root.add(drums);
 
-    // IBC Tote Tanks (1000L translucent poly cube with metallic frame)
+    // IBC Tote Tanks
     const ibcCoords: Array<[number, number]> = [
       [-18.0, -3.2],
       [-18.0, -1.8],
       [16.2, -11.8],
     ];
     const tankGeo = new THREE.BoxGeometry(1.0, 1.0, 1.18);
-    const tankMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      roughness: 0.32,
-      metalness: 0.12,
-    });
+    const tankMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32, metalness: 0.12 });
     const tanks = new THREE.InstancedMesh(tankGeo, tankMat, ibcCoords.length);
 
     const baseGeo = new THREE.BoxGeometry(1.04, 0.16, 1.22);
@@ -542,7 +638,7 @@ export class PortEnvironment3D {
   }
 
   private buildConcreteCurbsAndFence(): void {
-    const curbMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 });
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.82 });
     const curb1 = new THREE.Mesh(new THREE.BoxGeometry(100, 0.22, 0.32), curbMat);
     curb1.position.set(0, 0.11, 7.25);
     this.root.add(curb1);
@@ -551,7 +647,6 @@ export class PortEnvironment3D {
     curb2.position.set(0, 0.11, -15.5);
     this.root.add(curb2);
 
-    // Perimeter fence posts along back yard
     const postCount = 24;
     const postGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6);
     const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.45 });
@@ -570,82 +665,152 @@ export class PortEnvironment3D {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
 
-    const trailerMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.42, metalness: 0.28 });
-    const cabMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.32, metalness: 0.55 });
-    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.5 });
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.92 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.85 });
+    const trailerMat = new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, roughness: 0.36, metalness: 0.25, clearcoat: 0.3 });
+    const cabMat = new THREE.MeshPhysicalMaterial({ color: 0x1e293b, roughness: 0.28, metalness: 0.5, clearcoat: 0.6 });
+    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6, metalness: 0.55 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.9 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.06, metalness: 0.9, clearcoat: 1.0 });
 
-    // 13.6m Box Trailer backed up to dock
-    const trailer = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.7, 2.5), trailerMat);
-    trailer.position.set(-1.6, 2.45, 0);
+    const trailer = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.75, 2.52), trailerMat);
+    trailer.position.set(-1.6, 2.48, 0);
     g.add(trailer);
 
-    // Tractor unit cab facing +X
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.55, 2.42), cabMat);
-    cab.position.set(4.65, 2.05, 0);
+    // Reefer refrigeration unit on trailer front
+    const reefer = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.4, 1.9), trailerMat);
+    reefer.position.set(3.38, 2.95, 0);
+    g.add(reefer);
+
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.6, 2.42), cabMat);
+    cab.position.set(4.65, 2.08, 0);
     g.add(cab);
 
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, 2.15), glassMat);
-    windshield.position.set(5.9, 2.45, 0);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.08, 2.15), glassMat);
+    windshield.position.set(5.9, 2.48, 0);
     g.add(windshield);
 
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.38, 1.8), chassisMat);
     chassis.position.set(-0.2, 0.95, 0);
     g.add(chassis);
 
-    const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.34, 12);
+    const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.34, 14);
     wheelGeo.rotateX(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.36, 12);
+    rimGeo.rotateX(Math.PI / 2);
     [-5.2, -4.0, 2.6, 4.9].forEach((wx) => {
       [-1.12, 1.12].forEach((wz) => {
         const w = new THREE.Mesh(wheelGeo, tireMat);
         w.position.set(wx, 0.5, wz);
         g.add(w);
+        const r = new THREE.Mesh(rimGeo, rimMat);
+        r.position.set(wx, 0.5, wz);
+        g.add(r);
       });
     });
 
     this.root.add(g);
   }
 
-  private buildAnimatedYardTruck(): AnimatedYardTruck {
+  /**
+   * High-detail European Red Tractor-Trailer (Scania/Volvo inspired cab with grille,
+   * side mirrors, windshield, wipers, rimmed wheels, dual Fresnel headlights & wet road reflection)
+   * pulling a corrugated 40ft blue container trailer.
+   */
+  private buildDetailedEuropeanRedTruck(): AnimatedYardTruck {
     const g = new THREE.Group();
     g.userData.dynamic = true;
-    g.position.set(-34, 0, 12.2);
+    g.position.set(-22, 0, 12.2);
 
-    const cabMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.34, metalness: 0.45 });
-    const containerMat = new THREE.MeshStandardMaterial({
-      color: 0x0369a1,
-      roughness: 0.5,
-      metalness: 0.42,
+    const redCabMat = new THREE.MeshPhysicalMaterial({
+      color: 0xb91c1c,
+      roughness: 0.22,
+      metalness: 0.35,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.14,
     });
-    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.55 });
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.92 });
+    const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55, metalness: 0.5 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.92 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0b1526,
+      roughness: 0.05,
+      metalness: 0.9,
+      clearcoat: 1.0,
+    });
+    const cPBR = this.createCorrugatedYardPBR();
+    const blueContainerMat = new THREE.MeshStandardMaterial({
+      map: cPBR.diffuse,
+      normalMap: cPBR.normal,
+      color: 0x1e3a6e,
+      roughness: 0.46,
+      metalness: 0.48,
+    });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.9 });
     const headlightMat = new THREE.MeshBasicMaterial({ map: this.fx.headlightLens });
     const taillightMat = new THREE.MeshBasicMaterial({ map: this.fx.taillightLens });
     const beaconMat = new THREE.MeshStandardMaterial({
       color: 0xf59e0b,
       emissive: 0xf59e0b,
-      emissiveIntensity: 1.8,
+      emissiveIntensity: 1.6,
+      transparent: true,
+      opacity: 0.78,
     });
 
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.34, 2.1), chassisMat);
-    chassis.position.set(0, 0.9, 0);
+    // Long 40ft container chassis
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.34, 2.15), darkTrimMat);
+    chassis.position.set(-0.6, 0.92, 0);
     g.add(chassis);
 
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.35, 2.28), cabMat);
-    cab.position.set(3.9, 1.95, 0);
-    g.add(cab);
-
-    const cargo = new THREE.Mesh(new THREE.BoxGeometry(6.05, 2.55, 2.42), containerMat);
-    cargo.position.set(-1.3, 2.35, 0);
+    // Corrugated dark blue container on trailer
+    const cargo = new THREE.Mesh(new THREE.BoxGeometry(7.6, 2.6, 2.44), blueContainerMat);
+    cargo.position.set(-2.2, 2.38, 0);
     g.add(cargo);
 
-    // Textured Fresnel Headlights + Dual-Layer Realistic Lens Bloom + LED Taillights (no cones)
+    // European Red Tractor Cab
+    const cabLower = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.55, 2.36), redCabMat);
+    cabLower.position.set(3.85, 1.72, 0);
+    g.add(cabLower);
+
+    const cabUpper = new THREE.Mesh(new THREE.BoxGeometry(2.38, 1.15, 2.3), redCabMat);
+    cabUpper.position.set(3.78, 2.95, 0);
+    g.add(cabUpper);
+
+    // Aerodynamic roof spoiler
+    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.52, 2.24), redCabMat);
+    spoiler.position.set(3.05, 3.68, 0);
+    spoiler.rotation.z = 0.24;
+    g.add(spoiler);
+
+    // Front dark grille + horizontal chrome slats (Scania-style)
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, 1.72), darkTrimMat);
+    grille.position.set(5.12, 1.58, 0);
+    g.add(grille);
+    for (let gy = 0; gy < 4; gy++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 1.56), chromeMat);
+      slat.position.set(5.14, 1.2 + gy * 0.24, 0);
+      g.add(slat);
+    }
+
+    // Front windshield + side windows + sun visor + side mirrors
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.92, 2.12), glassMat);
+    windshield.position.set(4.99, 2.86, 0);
+    g.add(windshield);
+
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 2.28), darkTrimMat);
+    visor.position.set(5.06, 3.38, 0);
+    g.add(visor);
+
+    [-1.28, 1.28].forEach((mz) => {
+      const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.52, 0.16), darkTrimMat);
+      mirror.position.set(4.85, 2.68, mz);
+      g.add(mirror);
+    });
+
+    // Dual Fresnel Headlights + Warm Lens Halos + LED Taillights
     const hlHaloMat = new THREE.SpriteMaterial({
       map: this.fx.warmHalo,
       blending: THREE.AdditiveBlending,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       depthWrite: false,
     });
     const tlHaloMat = new THREE.SpriteMaterial({
@@ -656,64 +821,54 @@ export class PortEnvironment3D {
       depthWrite: false,
     });
 
-    [-0.82, 0.82].forEach((lz) => {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, 0.34), headlightMat);
-      hl.position.set(5.06, 1.15, lz);
+    [-0.86, 0.86].forEach((lz) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.36), headlightMat);
+      hl.position.set(5.14, 1.12, lz);
       g.add(hl);
 
       const halo = new THREE.Sprite(hlHaloMat);
-      halo.position.set(5.16, 1.15, lz);
-      halo.scale.set(1.25, 1.25, 1);
+      halo.position.set(5.26, 1.12, lz);
+      halo.scale.set(1.35, 1.35, 1);
       g.add(halo);
 
       const tl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.34), taillightMat);
-      tl.position.set(-4.92, 1.05, lz);
+      tl.position.set(-6.32, 1.05, lz);
       g.add(tl);
 
       const tlHalo = new THREE.Sprite(tlHaloMat);
-      tlHalo.position.set(-5.02, 1.05, lz);
+      tlHalo.position.set(-6.42, 1.05, lz);
       tlHalo.scale.set(0.85, 0.85, 1);
       g.add(tlHalo);
     });
 
-    // Realistic dual-beam automotive low-beam light throw on the asphalt road ahead of the truck
+    // Realistic dual-beam headlight ground throw across wet asphalt
     const roadPool = new THREE.Mesh(
-      new THREE.PlaneGeometry(11.5, 4.6),
+      new THREE.PlaneGeometry(13.0, 5.2),
       new THREE.MeshBasicMaterial({
         map: this.fx.headlightGroundPattern,
         transparent: true,
-        opacity: 0.56,
+        opacity: 0.64,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
     roadPool.rotation.x = -Math.PI / 2;
-    roadPool.position.set(10.6, 0.03, 0);
+    roadPool.position.set(11.4, 0.032, 0);
     g.add(roadPool);
 
-    // Translucent amber beacon dome with internal rotating reflector mirror + soft bloom halo
-    const beacon = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.16, 0.24, 14),
-      new THREE.MeshStandardMaterial({
-        color: 0xf59e0b,
-        emissive: 0xf59e0b,
-        emissiveIntensity: 1.4,
-        transparent: true,
-        opacity: 0.72,
-        roughness: 0.15,
-      }),
-    );
-    beacon.position.set(3.9, 3.24, 0);
+    // Translucent roof amber beacon with internal spinning reflector
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.22, 14), beaconMat);
+    beacon.position.set(4.1, 3.62, 0);
     g.add(beacon);
 
     const beaconSweep = new THREE.Group();
     beaconSweep.userData.dynamic = true;
-    beaconSweep.position.set(3.9, 3.24, 0);
+    beaconSweep.position.set(4.1, 3.62, 0);
     const reflector = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, 0.14, 0.03),
+      new THREE.BoxGeometry(0.1, 0.13, 0.025),
       new THREE.MeshBasicMaterial({ color: 0xfffbeb }),
     );
-    reflector.position.set(0.05, 0, 0);
+    reflector.position.set(0.04, 0, 0);
     beaconSweep.add(reflector);
     g.add(beaconSweep);
 
@@ -722,31 +877,35 @@ export class PortEnvironment3D {
         map: this.fx.amberHalo,
         blending: THREE.AdditiveBlending,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.82,
         depthWrite: false,
       }),
     );
-    beaconHalo.position.set(3.9, 3.3, 0);
-    beaconHalo.scale.set(1.25, 1.25, 1);
+    beaconHalo.position.set(4.1, 3.68, 0);
+    beaconHalo.scale.set(1.2, 1.2, 1);
     beaconHalo.userData.dynamic = true;
     g.add(beaconHalo);
 
-    // Wheels
+    // Rimmed wheels
     const wheels: THREE.Mesh[] = [];
-    const wheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.32, 12);
+    const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.34, 14);
     wheelGeo.rotateX(Math.PI / 2);
-    [-3.6, -2.5, 2.2, 4.1].forEach((wx) => {
-      [-1.08, 1.08].forEach((wz) => {
+    const rimGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.36, 12);
+    rimGeo.rotateX(Math.PI / 2);
+    [-4.8, -3.7, 2.3, 4.3].forEach((wx) => {
+      [-1.1, 1.1].forEach((wz) => {
         const w = new THREE.Mesh(wheelGeo, tireMat);
-        w.position.set(wx, 0.48, wz);
+        w.position.set(wx, 0.5, wz);
         w.userData.dynamic = true;
+        const rim = new THREE.Mesh(rimGeo, chromeMat);
+        w.add(rim);
         g.add(w);
         wheels.push(w);
       });
     });
 
     this.root.add(g);
-    return { group: g, beaconMat, beaconSweep, beaconHalo, wheels, xMin: -54, xMax: 54, speed: 5.2, dir: 1 };
+    return { group: g, beaconMat, beaconSweep, beaconHalo, wheels, xMin: -54, xMax: 54, speed: 4.8, dir: 1 };
   }
 
   private buildGantryCrane(x: number, z: number, phase: number): AnimatedCrane {
@@ -756,7 +915,7 @@ export class PortEnvironment3D {
     const craneSteel = new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.38, metalness: 0.6 });
     const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.48, metalness: 0.62 });
     const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.32 });
-    const hoistedMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5, metalness: 0.42 });
+    const hoistedMat = new THREE.MeshStandardMaterial({ color: 0x1e3a6e, roughness: 0.5, metalness: 0.45 });
 
     const legGeo = new THREE.BoxGeometry(0.68, 19.5, 0.68);
     [
@@ -780,7 +939,6 @@ export class PortEnvironment3D {
       g.add(brace);
     });
 
-    // Dynamic moving trolley & spreader hoisting a 20ft container
     const trolley = new THREE.Group();
     trolley.userData.dynamic = true;
     trolley.position.set(0, 18.25, 0);
@@ -798,7 +956,6 @@ export class PortEnvironment3D {
     });
     spreader.add(new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.34, 1.45), yellowMat));
 
-    // Hoisted shipping container attached to spreader
     const hoistedBox = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.35, 2.3), hoistedMat);
     hoistedBox.position.set(0, -1.35, 0);
     spreader.add(hoistedBox);
@@ -819,27 +976,34 @@ export class PortEnvironment3D {
     return { trolley, spreader, beaconMat, phase, range: 6.8 };
   }
 
-  private buildFlagpole(x: number, z: number, color: number, phase: number): void {
+  private buildFlagpole(x: number, z: number, flagTex: THREE.CanvasTexture, phase: number): void {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
 
     const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.045, 0.075, 8.2, 8),
-      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.78, roughness: 0.28 }),
+      new THREE.CylinderGeometry(0.045, 0.075, 8.6, 10),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.82, roughness: 0.24 }),
     );
-    pole.position.y = 4.1;
+    pole.position.y = 4.3;
     g.add(pole);
 
-    const flagGeo = new THREE.PlaneGeometry(1.65, 0.95, 8, 2);
-    flagGeo.translate(0.825, 0, 0);
+    const finial = new THREE.Mesh(
+      new THREE.SphereGeometry(0.085, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 }),
+    );
+    finial.position.y = 8.65;
+    g.add(finial);
+
+    const flagGeo = new THREE.PlaneGeometry(1.75, 1.12, 10, 3);
+    flagGeo.translate(0.875, 0, 0);
     const flagMat = new THREE.MeshStandardMaterial({
-      color,
-      roughness: 0.6,
-      metalness: 0.05,
+      map: flagTex,
+      roughness: 0.58,
+      metalness: 0.04,
       side: THREE.DoubleSide,
     });
     const flagMesh = new THREE.Mesh(flagGeo, flagMat);
-    flagMesh.position.set(0.04, 7.55, 0);
+    flagMesh.position.set(0.04, 7.9, 0);
     flagMesh.userData.dynamic = true;
     g.add(flagMesh);
 
@@ -858,37 +1022,35 @@ export class PortEnvironment3D {
     g.position.set(x, 0, z);
     g.rotation.y = aimRotY;
 
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.68, roughness: 0.35 });
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.25, 14.0, 10), poleMat);
-    pole.position.y = 7.0;
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.35 });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.25, 14.2, 10), poleMat);
+    pole.position.y = 7.1;
     g.add(pole);
 
     const head = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 0.45), poleMat);
-    head.position.set(0, 13.9, 0.25);
+    head.position.set(0, 14.1, 0.25);
     g.add(head);
 
     const lamp = new THREE.Mesh(
       new THREE.PlaneGeometry(1.45, 0.38),
       new THREE.MeshBasicMaterial({ map: this.fx.headlightLens, color: 0xfffbeb }),
     );
-    lamp.position.set(0, 13.85, 0.49);
+    lamp.position.set(0, 14.05, 0.49);
     g.add(lamp);
 
-    // Anamorphic floodlight lens bloom halo (no artificial cone)
     const lampHalo = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: this.fx.warmHalo,
         blending: THREE.AdditiveBlending,
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.85,
         depthWrite: false,
       }),
     );
-    lampHalo.position.set(0, 13.85, 0.68);
-    lampHalo.scale.set(5.2, 5.2, 1);
+    lampHalo.position.set(0, 14.05, 0.68);
+    lampHalo.scale.set(5.4, 5.4, 1);
     g.add(lampHalo);
 
-    // Natural warm ground illumination pool on the concrete apron
     const poolMat = new THREE.MeshBasicMaterial({
       map: this.fx.warmGroundPool,
       transparent: true,
@@ -896,8 +1058,8 @@ export class PortEnvironment3D {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.lightCones.push(poolMat);
-    const groundPool = new THREE.Mesh(new THREE.PlaneGeometry(18.0, 18.0), poolMat);
+    this.lightPools.push(poolMat);
+    const groundPool = new THREE.Mesh(new THREE.PlaneGeometry(19.0, 19.0), poolMat);
     groundPool.rotation.x = -Math.PI / 2;
     groundPool.position.set(0, 0.015, 7.2);
     g.add(groundPool);
@@ -906,23 +1068,23 @@ export class PortEnvironment3D {
   }
 
   private buildAtmosphericParticles(): void {
-    const count = 160;
+    const count = 130;
     const positions = new Float32Array(count * 3);
     this.dustBaseY = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 48;
-      const y = 0.6 + Math.random() * 11.5;
+      positions[i * 3] = (Math.random() - 0.5) * 44;
+      const y = 0.8 + Math.random() * 10.5;
       positions[i * 3 + 1] = y;
       this.dustBaseY[i] = y;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 34;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 32;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const mat = new THREE.PointsMaterial({
-      color: 0xe2e8f0,
-      size: 0.09,
+      color: 0xfef3c7,
+      size: 0.075,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.22,
       depthWrite: false,
     });
     this.dustPoints = new THREE.Points(geo, mat);
@@ -933,9 +1095,12 @@ export class PortEnvironment3D {
   public setLightTheme(light: boolean): void {
     this.skyMat.map = light ? this.lightSkyTex : this.darkSkyTex;
     this.skyMat.needsUpdate = true;
-    this.apronMat.color.setHex(light ? 0xdbe2ea : 0x708096);
-    for (const cm of this.lightCones) {
-      cm.opacity = light ? 0.025 : 0.14;
+    this.apronMat.color.setHex(light ? 0xdbe2ea : 0x6f7f94);
+    for (const pm of this.lightPools) {
+      pm.opacity = light ? 0.03 : 0.26;
+    }
+    for (const wl of this.wallLights) {
+      wl.intensity = light ? 1.2 : 5.5;
     }
   }
 
@@ -944,14 +1109,12 @@ export class PortEnvironment3D {
     this.elapsed += dt;
     const t = this.elapsed;
 
-    // 1. Gantry cranes hoisting & traversing
     for (const c of this.cranes) {
       c.trolley.position.x = Math.sin(t * 0.24 + c.phase) * c.range;
       c.spreader.position.y = -4.0 - Math.sin(t * 0.44 + c.phase) * 1.45;
       c.beaconMat.emissiveIntensity = 0.35 + 1.5 * Math.abs(Math.sin(t * 2.6 + c.phase));
     }
 
-    // 2. Yard truck driving loop along asphalt service road + spinning amber beacon sweep
     if (this.yardTruck) {
       const yt = this.yardTruck;
       yt.group.position.x += yt.speed * yt.dir * dt;
@@ -961,15 +1124,14 @@ export class PortEnvironment3D {
       const strobe = Math.abs(Math.sin(t * 6.5));
       yt.beaconMat.emissiveIntensity = 0.4 + 2.2 * strobe;
       yt.beaconSweep.rotation.y += dt * 7.5;
-      const haloScale = 0.9 + 0.55 * strobe;
+      const haloScale = 0.88 + 0.52 * strobe;
       yt.beaconHalo.scale.set(haloScale, haloScale, 1);
-      const wheelRot = -(yt.speed * dt) / 0.48;
+      const wheelRot = -(yt.speed * dt) / 0.5;
       for (const w of yt.wheels) {
         w.rotation.z += wheelRot;
       }
     }
 
-    // 3. Flashing dock status lights + pulsing halos
     for (const dl of this.dockLights) {
       const pulse = dl.isGreen
         ? 0.75 + 0.25 * Math.sin(t * 1.8 + dl.phase)
@@ -979,7 +1141,6 @@ export class PortEnvironment3D {
       dl.halo.scale.set(s, s, 1);
     }
 
-    // 4. Waving terminal flags
     for (const fl of this.flags) {
       const posAttr = fl.mesh.geometry.attributes.position as THREE.BufferAttribute;
       const arr = posAttr.array as Float32Array;
@@ -991,21 +1152,72 @@ export class PortEnvironment3D {
       posAttr.needsUpdate = true;
     }
 
-    // 5. Subtle atmospheric dust drift
     if (this.dustPoints) {
       const posAttr = this.dustPoints.geometry.attributes.position as THREE.BufferAttribute;
       const arr = posAttr.array as Float32Array;
       for (let i = 0; i < this.dustBaseY.length; i++) {
-        arr[i * 3 + 1] = this.dustBaseY[i] + Math.sin(t * 0.55 + i * 0.7) * 0.25;
+        arr[i * 3 + 1] = this.dustBaseY[i] + Math.sin(t * 0.55 + i * 0.7) * 0.22;
       }
       posAttr.needsUpdate = true;
     }
   }
 
-  /**
-   * Generates a real tangent-space NormalMap CanvasTexture from a grayscale height canvas
-   * using a fast Sobel gradient filter (offline, zero external assets).
-   */
+  private createTurkishFlagTexture(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 170;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, 0, 256, 170);
+
+    // White crescent
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(102, 85, 38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(114, 85, 30, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 5-pointed star
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    const cx = 152, cy = 85, rOut = 15, rIn = 6;
+    for (let i = 0; i < 10; i++) {
+      const ang = (i * Math.PI) / 5 - Math.PI / 2;
+      const r = i % 2 === 0 ? rOut : rIn;
+      const px = cx + Math.cos(ang) * r;
+      const py = cy + Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    return new THREE.CanvasTexture(c);
+  }
+
+  private createFacilityFlagTexture(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 170;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 256, 170);
+    ctx.fillStyle = '#0369a1';
+    ctx.fillRect(0, 0, 256, 22);
+    ctx.fillRect(0, 148, 256, 22);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 48px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('PP', 128, 78);
+    ctx.fillStyle = '#0284c7';
+    ctx.font = '800 18px Inter, sans-serif';
+    ctx.fillText('PORT PILATES', 128, 120);
+    return new THREE.CanvasTexture(c);
+  }
+
   private heightCanvasToNormalTexture(
     heightCanvas: HTMLCanvasElement,
     strength = 2.0,
@@ -1076,12 +1288,13 @@ export class PortEnvironment3D {
       grad.addColorStop(0.68, '#f1f5f9');
       grad.addColorStop(1.0, '#cbd5e1');
     } else {
-      grad.addColorStop(0.0, '#020617');
-      grad.addColorStop(0.34, '#0a162c');
-      grad.addColorStop(0.52, '#132a4a');
-      grad.addColorStop(0.60, '#1e3a5f');
-      grad.addColorStop(0.68, '#0b1526');
-      grad.addColorStop(1.0, '#050a14');
+      // Deep Blue Hour Industrial Twilight
+      grad.addColorStop(0.0, '#040914');
+      grad.addColorStop(0.3, '#0b172c');
+      grad.addColorStop(0.5, '#152946');
+      grad.addColorStop(0.6, '#1f3b61');
+      grad.addColorStop(0.68, '#0d131f');
+      grad.addColorStop(1.0, '#070b14');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1024, 512);
@@ -1089,15 +1302,15 @@ export class PortEnvironment3D {
     for (let i = 0; i < 32; i++) {
       const cx = Math.random() * 1024;
       const cy = 175 + Math.random() * 115;
-      const rx = 50 + Math.random() * 110;
+      const rx = 55 + Math.random() * 115;
       const ry = 10 + Math.random() * 22;
       const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
       if (light) {
         cg.addColorStop(0, 'rgba(255,255,255,0.45)');
         cg.addColorStop(1, 'rgba(255,255,255,0)');
       } else {
-        cg.addColorStop(0, 'rgba(56,189,248,0.09)');
-        cg.addColorStop(1, 'rgba(15,23,42,0)');
+        cg.addColorStop(0, 'rgba(100,150,210,0.08)');
+        cg.addColorStop(1, 'rgba(13,19,31,0)');
       }
       ctx.fillStyle = cg;
       ctx.beginPath();
@@ -1117,7 +1330,7 @@ export class PortEnvironment3D {
     diffCanvas.width = size;
     diffCanvas.height = size;
     const ctx = diffCanvas.getContext('2d')!;
-    ctx.fillStyle = '#4e5968';
+    ctx.fillStyle = '#475363';
     ctx.fillRect(0, 0, size, size);
 
     const heightCanvas = document.createElement('canvas');
@@ -1131,43 +1344,43 @@ export class PortEnvironment3D {
     roughCanvas.width = size;
     roughCanvas.height = size;
     const rctx = roughCanvas.getContext('2d')!;
-    rctx.fillStyle = '#d4d4d4';
+    rctx.fillStyle = '#b8b8b8'; // ~0.72 base roughness
     rctx.fillRect(0, 0, size, size);
 
-    // Subtle oil stains & damp weathering patches
-    for (let i = 0; i < 14; i++) {
+    // Variable wet/damp patches (roughness 0.2 - 0.7 for realistic blue-hour rain sheen)
+    for (let i = 0; i < 18; i++) {
       const x = Math.random() * size;
       const y = Math.random() * size;
-      const rad = 24 + Math.random() * 55;
+      const rad = 28 + Math.random() * 68;
       const g = ctx.createRadialGradient(x, y, 2, x, y, rad);
-      g.addColorStop(0, 'rgba(15, 23, 42, 0.16)');
+      g.addColorStop(0, 'rgba(15, 23, 42, 0.22)');
       g.addColorStop(1, 'rgba(15, 23, 42, 0)');
       ctx.fillStyle = g;
       ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
 
       const rg = rctx.createRadialGradient(x, y, 2, x, y, rad);
-      rg.addColorStop(0, 'rgba(90, 90, 90, 0.55)');
-      rg.addColorStop(1, 'rgba(210, 210, 210, 0)');
+      rg.addColorStop(0, 'rgba(42, 42, 42, 0.85)'); // Glossy wet spot ~0.18 roughness
+      rg.addColorStop(1, 'rgba(184, 184, 184, 0)');
       rctx.fillStyle = rg;
       rctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
 
-    // Fine concrete aggregate grain
-    for (let i = 0; i < 3600; i++) {
+    // Fine concrete aggregate grain & micro-texture
+    for (let i = 0; i < 3800; i++) {
       const x = Math.random() * size;
       const y = Math.random() * size;
       const s = 1.5 + Math.random() * 3;
       const bright = Math.random() > 0.5;
-      ctx.fillStyle = bright ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
+      ctx.fillStyle = bright ? 'rgba(255,255,255,0.038)' : 'rgba(0,0,0,0.065)';
       ctx.fillRect(x, y, s, s);
       hctx.fillStyle = bright ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.16)';
       hctx.fillRect(x, y, s, s);
     }
 
     // Expansion slab joints
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+    ctx.strokeStyle = 'rgba(10, 16, 28, 0.62)';
     ctx.lineWidth = 3;
-    hctx.strokeStyle = '#181818';
+    hctx.strokeStyle = '#141414';
     hctx.lineWidth = 4;
     for (let p = 0; p <= size; p += 128) {
       ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, size); ctx.stroke();
@@ -1182,7 +1395,7 @@ export class PortEnvironment3D {
     diffuse.repeat.set(18, 18);
     diffuse.anisotropy = this.maxAniso;
 
-    const normal = this.heightCanvasToNormalTexture(heightCanvas, 1.8, 18, 18);
+    const normal = this.heightCanvasToNormalTexture(heightCanvas, 1.9, 18, 18);
 
     const roughness = new THREE.CanvasTexture(roughCanvas);
     roughness.wrapS = THREE.RepeatWrapping;
@@ -1203,7 +1416,7 @@ export class PortEnvironment3D {
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#1c222e';
+    ctx.fillStyle = '#181e29';
     ctx.fillRect(0, 0, w, h);
 
     const hCanvas = document.createElement('canvas');
@@ -1213,20 +1426,20 @@ export class PortEnvironment3D {
     hctx.fillStyle = '#808080';
     hctx.fillRect(0, 0, w, h);
 
-    for (let i = 0; i < 2200; i++) {
+    for (let i = 0; i < 2400; i++) {
       const x = Math.random() * w;
       const y = Math.random() * h;
       const bright = Math.random() > 0.5;
-      ctx.fillStyle = bright ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.07)';
+      ctx.fillStyle = bright ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.075)';
       ctx.fillRect(x, y, 2, 2);
       hctx.fillStyle = bright ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)';
       hctx.fillRect(x, y, 2, 2);
     }
 
-    // Subtle tire wear tracks
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
-    ctx.fillRect(0, 52, w, 24);
-    ctx.fillRect(0, 180, w, 24);
+    // Tire tracks
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.fillRect(0, 52, w, 26);
+    ctx.fillRect(0, 178, w, 26);
 
     // Solid white edge lines
     ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
@@ -1234,7 +1447,7 @@ export class PortEnvironment3D {
     ctx.fillRect(0, 238, w, 6);
 
     // Dashed yellow center lane divider
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.85)';
+    ctx.fillStyle = 'rgba(234, 179, 8, 0.85)';
     for (let x = 16; x < w; x += 96) {
       ctx.fillRect(x, 124, 48, 7);
     }
@@ -1245,7 +1458,7 @@ export class PortEnvironment3D {
     diffuse.repeat.set(8, 1);
     diffuse.anisotropy = this.maxAniso;
 
-    const normal = this.heightCanvasToNormalTexture(hCanvas, 1.4, 8, 1);
+    const normal = this.heightCanvasToNormalTexture(hCanvas, 1.5, 8, 1);
     normal.wrapT = THREE.ClampToEdgeWrapping;
     return { diffuse, normal };
   }
@@ -1257,33 +1470,29 @@ export class PortEnvironment3D {
     const ctx = canvas.getContext('2d')!;
     ctx.clearRect(0, 0, 2048, 1024);
 
-    // Darkened high-traffic apron pad
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-    ctx.fillRect(36, 36, 1976, 952);
-
-    // Painted industrial yellow perimeter lines
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+    // Slightly weathered industrial yellow perimeter frame
+    ctx.strokeStyle = 'rgba(234, 179, 8, 0.82)';
     ctx.lineWidth = 18;
     ctx.strokeRect(44, 44, 1960, 936);
 
-    // Wheel guide lines for trucks
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+    // Dashed white truck wheel alignment guides
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.6)';
     ctx.lineWidth = 10;
-    ctx.setLineDash([42, 24]);
+    ctx.setLineDash([42, 26]);
     ctx.beginPath();
     ctx.moveTo(140, 340); ctx.lineTo(1900, 340);
     ctx.moveTo(140, 684); ctx.lineTo(1900, 684);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Crisp 4K-grade stencil typography
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.82)';
-    ctx.font = '800 52px Inter, sans-serif';
+    // Crisp weathered pavement stencil text
+    ctx.fillStyle = 'rgba(234, 179, 8, 0.84)';
+    ctx.font = '800 50px Inter, sans-serif';
     ctx.fillText('PERON 01 • YÜKLEME ALANI', 84, 120);
 
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.62)';
     ctx.font = '700 36px Inter, sans-serif';
-    ctx.fillText('FORKLİFT GÜVENLİK BÖLGESİ • MAX 15 KM/H', 84, 940);
+    ctx.fillText('HIZ SINIRI MAX 15 KM/H • FORKLİFT GÜVENLİK BÖLGESİ', 84, 940);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.anisotropy = this.maxAniso;
@@ -1305,29 +1514,30 @@ export class PortEnvironment3D {
     hCanvas.height = size;
     const hctx = hCanvas.getContext('2d')!;
 
-    for (let y = 0; y < size; y += 16) {
-      const g = ctx.createLinearGradient(0, y, 0, y + 16);
-      g.addColorStop(0, '#334155');
-      g.addColorStop(0.45, '#475569');
-      g.addColorStop(1, '#1e293b');
+    // Vertical ribbed dark industrial steel panels
+    for (let x = 0; x < size; x += 16) {
+      const g = ctx.createLinearGradient(x, 0, x + 16, 0);
+      g.addColorStop(0, '#273447');
+      g.addColorStop(0.45, '#3b4a60');
+      g.addColorStop(1, '#1a2433');
       ctx.fillStyle = g;
-      ctx.fillRect(0, y, size, 16);
+      ctx.fillRect(x, 0, 16, size);
 
-      const hg = hctx.createLinearGradient(0, y, 0, y + 16);
-      hg.addColorStop(0, '#303030');
-      hg.addColorStop(0.5, '#e8e8e8');
+      const hg = hctx.createLinearGradient(x, 0, x + 16, 0);
+      hg.addColorStop(0, '#282828');
+      hg.addColorStop(0.5, '#eaeaea');
       hg.addColorStop(1, '#202020');
       hctx.fillStyle = hg;
-      hctx.fillRect(0, y, size, 16);
+      hctx.fillRect(x, 0, 16, size);
     }
 
     const diffuse = new THREE.CanvasTexture(diff);
     diffuse.wrapS = THREE.RepeatWrapping;
     diffuse.wrapT = THREE.RepeatWrapping;
-    diffuse.repeat.set(8, 3);
+    diffuse.repeat.set(10, 3);
     diffuse.anisotropy = this.maxAniso;
 
-    const normal = this.heightCanvasToNormalTexture(hCanvas, 2.2, 8, 3);
+    const normal = this.heightCanvasToNormalTexture(hCanvas, 2.3, 10, 3);
     return { diffuse, normal };
   }
 
@@ -1336,16 +1546,18 @@ export class PortEnvironment3D {
     canvas.width = 1024;
     canvas.height = 160;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#0d1524';
     ctx.fillRect(0, 0, 1024, 160);
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(6, 6, 1012, 148);
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, 1008, 144);
+    ctx.shadowColor = 'rgba(254, 243, 199, 0.75)';
+    ctx.shadowBlur = 14;
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 66px Inter, sans-serif';
+    ctx.font = '800 58px Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('PORT PILATES  •  LOJİSTİK TERMİNALİ', 512, 84);
+    ctx.fillText('PORT PILATES • LOJİSTİK TERMİNALİ', 512, 82);
     const tex = new THREE.CanvasTexture(canvas);
     tex.anisotropy = this.maxAniso;
     return tex;
@@ -1368,9 +1580,9 @@ export class PortEnvironment3D {
 
     for (let x = 0; x < size; x += 16) {
       const g = ctx.createLinearGradient(x, 0, x + 16, 0);
-      g.addColorStop(0, '#b8c4d0');
+      g.addColorStop(0, '#b0becd');
       g.addColorStop(0.5, '#ffffff');
-      g.addColorStop(1, '#8c99a8');
+      g.addColorStop(1, '#8493a5');
       ctx.fillStyle = g;
       ctx.fillRect(x, 0, 16, size);
 
@@ -1397,11 +1609,11 @@ export class PortEnvironment3D {
     canvas.width = 256;
     canvas.height = 256;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#c29b67';
+    ctx.fillStyle = '#c49d68';
     ctx.fillRect(0, 0, 256, 256);
 
     for (let y = 0; y < 256; y += 32) {
-      ctx.fillStyle = y % 64 === 0 ? 'rgba(92, 62, 28, 0.14)' : 'rgba(255, 240, 210, 0.08)';
+      ctx.fillStyle = y % 64 === 0 ? 'rgba(92, 62, 28, 0.16)' : 'rgba(255, 240, 210, 0.08)';
       ctx.fillRect(0, y, 256, 30);
       ctx.fillStyle = 'rgba(40, 24, 10, 0.45)';
       ctx.fillRect(0, y + 30, 256, 2);

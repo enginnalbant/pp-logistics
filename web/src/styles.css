@@ -396,12 +396,26 @@ button {
 
 .hud-label {
   position: absolute; pointer-events: none;
-  transform: translate(-50%, -50%); white-space: nowrap;
-  font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 7px;
-  background: rgba(14, 165, 233, 0.9); color: #fff;
-  border: 1px solid rgba(186, 230, 253, 0.65);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+  transform: translate(-50%, -100%); white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.02em;
+  padding: 3px 8px; border-radius: 6px;
+  background: rgba(15, 23, 42, 0.72); color: #f1f5f9;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   z-index: 15;
+  transition: opacity 0.15s ease;
+}
+.hud-label::before {
+  content: ''; width: 5px; height: 5px; border-radius: 999px;
+  background: #38bdf8; box-shadow: 0 0 6px #38bdf8; flex-shrink: 0;
+}
+.hud-label::after {
+  content: ''; position: absolute; left: 50%; top: 100%;
+  width: 1px; height: 8px;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.75), rgba(56, 189, 248, 0));
+  transform: translateX(-50%);
 }
 
 /* Top Status & Right Panel Toggle */
