@@ -5,14 +5,14 @@
 4 silly config load:file:/home/antigravity/port-pilates-sim/web/.npmrc
 5 silly config load:file:/home/antigravity/.npmrc
 6 silly config load:file:/opt/nvm/versions/node/v22.23.5/etc/npmrc
-7 verbose title npm run build
-8 verbose argv "run" "build"
-9 verbose logfile logs-max:10 dir:/home/antigravity/.npm/_logs/2026-12-28T13_10_58_570Z-
-10 verbose logfile /home/antigravity/.npm/_logs/2026-12-28T13_10_58_570Z-debug-0.log
+7 verbose title npm run build:single
+8 verbose argv "run" "build:single"
+9 verbose logfile logs-max:10 dir:/home/antigravity/.npm/_logs/2026-12-29T05_31_39_795Z-
+10 verbose logfile /home/antigravity/.npm/_logs/2026-12-29T05_31_39_795Z-debug-0.log
 11 silly logfile start cleaning logs, removing 1 files
 12 silly logfile done cleaning log files
-13 notice run port-pilates-sim-web@0.1.0 build
-14 notice run vite build
+13 notice run port-pilates-sim-web@0.1.0 build:single
+14 notice run SINGLE_FILE=true vite build --outDir ../dist-single
 15 verbose cwd /home/antigravity/port-pilates-sim/web
 16 verbose os Linux 6.18.65
 17 verbose node v22.23.5
