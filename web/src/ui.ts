@@ -5,9 +5,11 @@ import type { PixiMap2D } from './pixiMap';
 import type { AudioFX } from './audio';
 import { TelemetryAnimator, UiMotion } from './animations';
 import {
+  downloadBlob,
   downloadDataUrl,
   downloadFile,
   generateInteractiveReportHtml,
+  generateReportPdfBlob,
   generateReportPosterPngDataUrl,
 } from './reportGenerator';
 
@@ -335,6 +337,22 @@ export class SimUI {
       this.motion.showToast('🖼️', `Yüksek çözünürlüklü PNG rapor indirildi: ${fname}`);
     };
 
+    const downloadReportPdf = async () => {
+      const m = this.lastMetrics ?? this.engine.get_metrics();
+      const snap = this.threeScene.captureSnapshotDataUrl();
+      const pdfBlob = await generateReportPdfBlob(m, snap);
+      const fname = `port-pilates-rapor-${m.container.key}-${m.inside_boxes}adet.pdf`;
+      downloadBlob(fname, pdfBlob);
+      this.motion.showToast('📄', `PDF yükleme planı indirildi: ${fname}`);
+    };
+
+    document.getElementById('modalDownloadPdfBtn')?.addEventListener('click', () => {
+      void downloadReportPdf();
+    });
+    document.getElementById('btnDownloadReportPdf')?.addEventListener('click', () => {
+      void downloadReportPdf();
+    });
+
     document.getElementById('modalDownloadPngBtn')?.addEventListener('click', () => {
       void downloadPosterPng();
     });
@@ -346,6 +364,8 @@ export class SimUI {
     document.getElementById('btnDownloadSnapshotPng')?.addEventListener('click', () => {
       void downloadPosterPng();
     });
+
+    this.setupPanelTabs();
 
     document.getElementById('btnCopyPlan')?.addEventListener('click', async () => {
       const text = this.engine.get_plan_text();
@@ -400,6 +420,16 @@ export class SimUI {
   public updateMetrics(m: MetricsSnapshot): void {
     this.lastMetrics = m;
     this.threeScene.setBoxDims(m.box_l_cm, m.box_w_cm, m.box_h_cm);
+
+    // Sync top compact active config pills (always visible in redesigned left panel)
+    const sumVeh = document.getElementById('uxSumVehicle');
+    if (sumVeh) sumVeh.textContent = `🚛 ${m.container.short}`;
+    const sumBox = document.getElementById('uxSumBox');
+    if (sumBox) sumBox.textContent = `📦 ${Math.round(m.box_l_cm)}×${Math.round(m.box_w_cm)}×${Math.round(m.box_h_cm)}`;
+    const sumStack = document.getElementById('uxSumStack');
+    if (sumStack) sumStack.textContent = `${m.max_stack}'li İstif`;
+    const sumOrient = document.getElementById('uxSumOrient');
+    if (sumOrient) sumOrient.textContent = m.orientation === 'crosswise_90' ? 'Enine 90°' : 'Boyuna';
 
     // Highlight active vehicle
     document.querySelectorAll<HTMLButtonElement>('.cont-btn').forEach((b) => {
@@ -851,6 +881,39 @@ export class SimUI {
       this.dismissedWarningKey = '';
       this.engine.set_box_dims(l, w, h, kg, name);
       closeWizard();
+    });
+  }
+
+  private setupPanelTabs(): void {
+    // Left config panel 4-tab navigation
+    document.querySelectorAll<HTMLButtonElement>('#leftPanelTabs [data-ltab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.ltab;
+        if (!target) return;
+        document.querySelectorAll<HTMLButtonElement>('#leftPanelTabs [data-ltab]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.ltab === target);
+        });
+        document.querySelectorAll<HTMLElement>('[data-lpane]').forEach((pane) => {
+          pane.classList.toggle('active', pane.dataset.lpane === target);
+        });
+      });
+    });
+
+    // Right telemetry panel 4-tab navigation
+    document.querySelectorAll<HTMLButtonElement>('#rightPanelTabs [data-rtab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.rtab;
+        if (!target) return;
+        document.querySelectorAll<HTMLButtonElement>('#rightPanelTabs [data-rtab]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.rtab === target);
+        });
+        document.querySelectorAll<HTMLElement>('[data-rpane]').forEach((pane) => {
+          pane.classList.toggle('active', pane.dataset.rpane === target);
+        });
+        if (target === 'map' && this.lastMetrics) {
+          this.pixiMap.sync(this.lastMetrics, Boolean(this.lastFrame?.is_busy));
+        }
+      });
     });
   }
 }

@@ -1005,3 +1005,141 @@ button {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* ==========================================================================
+   SMART TABBED UX+UI REDESIGN (Left Config Panel & Right Telemetry Panel)
+   ========================================================================== */
+.ux-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(7, 15, 29, 0.65);
+}
+.ux-pill {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+.ux-pill-sky {
+  background: rgba(14, 165, 233, 0.18);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #bae6fd;
+}
+.ux-pill-emerald {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.4);
+  color: #a7f3d0;
+}
+
+.ux-hero-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.15fr auto;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(7, 15, 29, 0.72);
+}
+.ux-hkpi {
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 9px;
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+.ux-hkpi-grade { align-items: center; padding: 5px 8px; }
+.ux-hkpi-lbl {
+  font-size: 9px;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ux-hkpi-val {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #f8fafc;
+  line-height: 1.25;
+}
+.ux-hkpi-val small {
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-left: 1px;
+}
+
+.ux-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 7px 10px;
+  background: rgba(8, 17, 32, 0.85);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+.ux-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.ux-tab:hover {
+  color: #e2e8f0;
+  background: rgba(30, 41, 59, 0.65);
+}
+.ux-tab.active {
+  color: #e0f2fe;
+  background: linear-gradient(145deg, rgba(14, 165, 233, 0.25), rgba(37, 99, 235, 0.2));
+  border-color: rgba(56, 189, 248, 0.48);
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.18);
+}
+.ux-tab-ic { font-size: 13px; line-height: 1; }
+
+@keyframes uxPaneIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ux-tab-pane {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+.ux-tab-pane.active {
+  display: flex;
+  animation: uxPaneIn 0.2s ease-out;
+}
+.ux-helper {
+  font-size: 10.8px;
+  color: #94a3b8;
+  line-height: 1.4;
+  margin-bottom: 8px;
+}
+.ux-vehicle-list {
+  max-height: 280px;
+}
+.ux-sticky-footer {
+  padding: 10px 12px 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  background: linear-gradient(180deg, rgba(9, 17, 32, 0.92), rgba(5, 10, 20, 0.98));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
