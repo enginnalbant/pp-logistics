@@ -7,8 +7,8 @@
 6 silly config load:file:/opt/nvm/versions/node/v22.23.5/etc/npmrc
 7 verbose title npm exec tsc --noEmit
 8 verbose argv "exec" "--" "tsc" "--noEmit"
-9 verbose logfile logs-max:10 dir:/home/antigravity/.npm/_logs/2026-12-28T13_10_55_484Z-
-10 verbose logfile /home/antigravity/.npm/_logs/2026-12-28T13_10_55_484Z-debug-0.log
+9 verbose logfile logs-max:10 dir:/home/antigravity/.npm/_logs/2026-12-29T05_27_14_506Z-
+10 verbose logfile /home/antigravity/.npm/_logs/2026-12-29T05_27_14_506Z-debug-0.log
 11 silly logfile start cleaning logs, removing 1 files
 12 silly logfile done cleaning log files
 13 notice run port-pilates-sim-web@0.1.0 npx
